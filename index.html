@@ -148,13 +148,14 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
 
   <!-- admin view -->
   <section id="v-admin" class="wrap" hidden>
-    <div id="login" class="panel gate" hidden>
+    <form id="login" class="panel gate" hidden>
       <h2>تسجيل دخول المشرف</h2>
-      <label class="field">البريد الإلكتروني<input id="l-email" type="email" autocomplete="username" dir="ltr"></label>
-      <label class="field">كلمة المرور<input id="l-pass" type="password" autocomplete="current-password" dir="ltr"></label>
-      <button class="primary" id="l-btn" type="button">دخول</button>
+      <label class="field">البريد الإلكتروني<input id="l-email" type="email" autocomplete="username" dir="ltr" required></label>
+      <label class="field">كلمة المرور<input id="l-pass" type="password" autocomplete="current-password" dir="ltr" required></label>
+      <button class="primary" id="l-btn" type="submit">دخول</button>
+      <p class="muted" id="l-status" role="status"></p>
       <p class="err" id="l-err" role="alert"></p>
-    </div>
+    </form>
 
     <div id="admin-body" class="wrap" hidden>
       <div class="panel admin-bar">
@@ -450,11 +451,27 @@ const CONFIG = {
   });
 
   /* ---------- login ---------- */
-  $("l-btn").addEventListener("click", async function () {
-    var err = $("l-err"); err.textContent = "";
-    var r = await sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value });
-    if (r.error) { err.textContent = "البريد أو كلمة المرور غير صحيحة."; return; }
-    $("l-pass").value = "";
+  $("login").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var err = $("l-err"), st = $("l-status"), btn = $("l-btn");
+    err.textContent = ""; st.textContent = "جارٍ الدخول...";
+    btn.disabled = true;
+    try {
+      var r = await sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value });
+      if (r.error) { st.textContent = ""; err.textContent = "البريد أو كلمة المرور غير صحيحة."; return; }
+      $("l-pass").value = "";
+      await checkSession();
+      st.textContent = "";
+      if (!isAdmin) {
+        // Signed in, but this account is not in the admins table.
+        await sb.auth.signOut();
+        err.textContent = "هذا الحساب غير مسجّل كمشرف. راجع صاحب المشروع.";
+        return;
+      }
+      route();
+    } catch (e) {
+      st.textContent = ""; err.textContent = "تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.";
+    } finally { btn.disabled = false; }
   });
   $("logout").addEventListener("click", function () { sb.auth.signOut(); });
   sb.auth.onAuthStateChange(async function () { await checkSession(); route(); });
