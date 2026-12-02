@@ -487,7 +487,10 @@ const CONFIG = {
     } finally { btn.disabled = false; }
   });
   $("logout").addEventListener("click", function () { sb.auth.signOut(); });
-  sb.auth.onAuthStateChange(async function () { await checkSession(); route(); });
+  // Defer Supabase calls out of the auth event; awaiting them inside it can deadlock sign-in.
+  sb.auth.onAuthStateChange(function () {
+    setTimeout(async function () { await checkSession(); route(); }, 0);
+  });
 
   /* ---------- photo autofill ---------- */
   function toJpegBase64(f) {
