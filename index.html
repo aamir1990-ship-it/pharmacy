@@ -55,6 +55,9 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .toolbar input { flex: 1 1 220px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.member-bar { display: flex; flex-direction: column; gap: 12px; }
+.member-bar form { display: flex; flex-direction: column; gap: 10px; }
+.member-bar .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 input, select {
   font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   padding: 9px 10px; width: 100%; min-width: 0;
@@ -134,6 +137,26 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
       <div class="stat"><b id="s-total">0</b><span>عدد الأصناف</span></div>
       <div class="stat warn"><b id="s-soon">0</b><span>تنتهي خلال 90 يوماً</span></div>
       <div class="stat bad"><b id="s-exp">0</b><span>منتهية الصلاحية</span></div>
+    </div>
+    <div class="panel member-bar">
+      <div id="m-guest">
+        <p class="muted">لعرض الكميات المتوفرة وسحب الحبات، سجّل حساباً أو ادخل بحسابك.</p>
+        <button class="primary" id="m-open" type="button">تسجيل الدخول أو إنشاء حساب</button>
+      </div>
+      <div id="m-user" class="row" hidden>
+        <span class="muted">مرحباً، <b id="m-email"></b></span>
+        <button id="m-logout" type="button">تسجيل الخروج</button>
+      </div>
+      <form id="member-form" hidden>
+        <label class="field">البريد الإلكتروني<input id="m-mail" type="email" autocomplete="username" dir="ltr" required></label>
+        <label class="field">كلمة المرور<input id="m-pass" type="password" autocomplete="current-password" minlength="6" dir="ltr" required></label>
+        <div class="row">
+          <button class="primary" id="m-submit" type="submit">دخول</button>
+          <button class="ghost" id="m-mode" type="button">ليس لدي حساب، أنشئ حساباً</button>
+        </div>
+        <p class="muted" id="m-status" role="status"></p>
+        <p class="err" id="m-err" role="alert"></p>
+      </form>
     </div>
     <div class="panel toolbar">
       <input id="q" type="search" placeholder="ابحث بالاسم التجاري أو العلمي أو الشركة" aria-label="بحث">
@@ -220,6 +243,7 @@ const CONFIG = {
   var sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
+  var member = false, memberMode = "login";
   var drafts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -244,7 +268,8 @@ const CONFIG = {
     return { k: "ok", c: "ok", t: "ساري" };
   }
   function taken(id) { var t = 0; wds.forEach(function (w) { if (w.medId === id) t += w.qty; }); return t; }
-  function balance(m) { return Math.max(0, m.qty - taken(m.id)); }
+  // null for visitors, who are not shown quantities
+  function balance(m) { return m.qty == null ? null : Math.max(0, m.qty - taken(m.id)); }
   function note(t, ok) {
     var n = $("note");
     n.textContent = t; n.className = "note" + (ok ? " ok" : ""); n.hidden = !t;
@@ -262,6 +287,15 @@ const CONFIG = {
 
   /* ---------- data ---------- */
   async function loadAll() {
+    if (!member) {
+      // visitors: information only, read through a view that has no quantities
+      var p = await sb.from("medicines_public").select("*").order("expiry");
+      if (p.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
+      meds = (p.data || []).map(function (x) { return Object.assign({ qty: null }, x); });
+      wds = [];
+      render();
+      return;
+    }
     var m = await sb.from("medicines").select("*").order("expiry");
     var w = await sb.from("withdrawals").select("med_id,qty");
     if (m.error || w.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
@@ -272,10 +306,18 @@ const CONFIG = {
 
   async function checkSession() {
     var s = await sb.auth.getSession();
-    if (!s.data.session) { isAdmin = false; return; }
+    member = !!s.data.session;
+    if (!member) {
+      isAdmin = false;
+      $("m-user").hidden = true; $("m-guest").hidden = false;
+      return;
+    }
     var r = await sb.from("admins").select("user_id").maybeSingle();
     isAdmin = !!(r.data);
-    $("who").textContent = s.data.session.user.email || "";
+    var email = s.data.session.user.email || "";
+    $("who").textContent = email;
+    $("m-email").textContent = email;
+    $("m-user").hidden = false; $("m-guest").hidden = true; $("member-form").hidden = true;
   }
 
   /* ---------- routing ---------- */
@@ -305,7 +347,7 @@ const CONFIG = {
       var s = statusOf(m).k;
       if (filter === "soon" && s !== "soon") return false;
       if (filter === "expired" && s !== "expired") return false;
-      if (filter === "avail" && balance(m) <= 0) return false;
+      if (filter === "avail" && !(balance(m) > 0)) return false;
       return !q || [m.name, m.sci, m.company, m.kind].join(" ").toLowerCase().indexOf(q) >= 0;
     });
     var box = $("cards");
@@ -327,15 +369,18 @@ const CONFIG = {
     meta.appendChild(el("span", null, "ينتهي " + fmt(m.expiry)));
     left.appendChild(meta);
     top.appendChild(left);
-    var bal = el("div", "bal");
-    bal.appendChild(el("b", null, String(b)));
-    bal.appendChild(el("span", null, "حبة متاحة"));
-    top.appendChild(bal);
+    if (b !== null) {
+      var bal = el("div", "bal");
+      bal.appendChild(el("b", null, String(b)));
+      bal.appendChild(el("span", null, "حبة متاحة"));
+      top.appendChild(bal);
+    }
     card.appendChild(top);
     card.appendChild(el("span", "pill " + st.c, st.t));
 
     var wd = el("div", "wd");
-    if (st.k === "expired") wd.appendChild(el("p", "blocked", "المادة منتهية الصلاحية، لا يمكن سحبها."));
+    if (b === null) wd.appendChild(el("p", "blocked", "سجّل الدخول لعرض الكمية والسحب."));
+    else if (st.k === "expired") wd.appendChild(el("p", "blocked", "المادة منتهية الصلاحية، لا يمكن سحبها."));
     else if (b <= 0) wd.appendChild(el("p", "blocked", "نفد الرصيد."));
     else {
       var lab = el("label", "field", "عدد الحبات");
@@ -453,6 +498,50 @@ const CONFIG = {
     await loadAll();
   });
 
+  /* ---------- member accounts ---------- */
+  function setMemberMode(m) {
+    memberMode = m;
+    $("m-submit").textContent = m === "signup" ? "إنشاء الحساب" : "دخول";
+    $("m-mode").textContent = m === "signup" ? "لدي حساب، سجّل الدخول" : "ليس لدي حساب، أنشئ حساباً";
+    $("m-pass").setAttribute("autocomplete", m === "signup" ? "new-password" : "current-password");
+    $("m-err").textContent = ""; $("m-status").textContent = "";
+  }
+  function memberError(e) {
+    var m = (e && e.message) || "";
+    if (m.indexOf("already registered") >= 0) return "هذا البريد مسجّل مسبقاً. سجّل الدخول بدلاً من ذلك.";
+    if (m.toLowerCase().indexOf("password") >= 0) return "كلمة المرور يجب أن تكون 6 أحرف على الأقل.";
+    if (m.indexOf("Invalid login") >= 0) return "البريد أو كلمة المرور غير صحيحة.";
+    if (m.indexOf("Email not confirmed") >= 0) return "لم تؤكد بريدك بعد. افتح الرابط المرسل إليه.";
+    return "تعذر الإجراء: " + (m || "خطأ غير معروف") + ".";
+  }
+  $("m-open").addEventListener("click", function () {
+    $("member-form").hidden = false; $("m-open").hidden = true; $("m-mail").focus();
+  });
+  $("m-mode").addEventListener("click", function () { setMemberMode(memberMode === "login" ? "signup" : "login"); });
+  $("m-logout").addEventListener("click", function () { sb.auth.signOut(); });
+  $("member-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var email = $("m-mail").value.trim(), pass = $("m-pass").value;
+    var err = $("m-err"), st = $("m-status"), btn = $("m-submit");
+    err.textContent = ""; st.textContent = memberMode === "signup" ? "جارٍ إنشاء الحساب..." : "جارٍ الدخول...";
+    btn.disabled = true;
+    try {
+      var r = memberMode === "signup"
+        ? await sb.auth.signUp({ email: email, password: pass })
+        : await sb.auth.signInWithPassword({ email: email, password: pass });
+      if (r.error) { st.textContent = ""; err.textContent = memberError(r.error); return; }
+      $("m-pass").value = "";
+      if (memberMode === "signup" && !r.data.session) {
+        st.textContent = "أرسلنا رابط التأكيد إلى بريدك. افتحه ثم سجّل الدخول.";
+        setMemberMode("login");
+        return;
+      }
+      st.textContent = "";
+    } catch (e) {
+      st.textContent = ""; err.textContent = "تعذر الاتصال بالخادم. حاول مرة أخرى.";
+    } finally { btn.disabled = false; }
+  });
+
   /* ---------- login ---------- */
   // Email if it contains "@", otherwise a phone number. Iraqi local numbers (07...) get +964.
   function loginCredentials(raw, password) {
@@ -501,7 +590,7 @@ const CONFIG = {
   $("logout").addEventListener("click", function () { sb.auth.signOut(); });
   // Defer Supabase calls out of the auth event; awaiting them inside it can deadlock sign-in.
   sb.auth.onAuthStateChange(function () {
-    setTimeout(async function () { await checkSession(); route(); }, 0);
+    setTimeout(async function () { await checkSession(); await loadAll(); route(); }, 0);
   });
 
   /* ---------- photo autofill ---------- */
