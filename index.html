@@ -102,6 +102,14 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
   .lbl { display: block; color: var(--muted); font-size: .75rem; }
 }
 @media (max-width: 480px) { .stats { grid-template-columns: 1fr; } form.med { grid-template-columns: 1fr; } }
+.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.list li { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: .92rem; overflow-wrap: anywhere; }
+.list li.unread { border-color: var(--accent); }
+textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-height: 110px; resize: vertical; }
+.trow { display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .9rem; align-items: center; overflow-wrap: anywhere; }
+.trow:last-child { border-bottom: 0; }
+.trow.head { color: var(--muted); font-size: .82rem; }
+@media (max-width: 600px) { .trow { grid-template-columns: 1fr 1fr; } .trow.head { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -114,6 +122,7 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
     </div>
     <nav class="tabs" aria-label="الصفحات">
       <button class="tab" type="button" data-v="visitor" aria-current="page">المخزن</button>
+      <button class="tab" type="button" data-v="account" id="tab-account" hidden>حسابي</button>
       <button class="tab" type="button" data-v="admin">الإدارة</button>
     </nav>
   </header>
@@ -158,6 +167,56 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
       </div>
     </div>
     <div id="cards"></div>
+  </section>
+
+  <!-- account view (members only) -->
+  <section id="v-account" class="wrap" hidden>
+    <div class="panel">
+      <h2>بياناتي</h2>
+      <form id="profile-form" class="wrap" style="gap:12px">
+        <label class="field">موقع العمل
+          <select id="p-work" required>
+            <option value="">اختر موقع العمل</option>
+            <option value="lobby">ردهة</option>
+            <option value="dispensing">منفذ صرف</option>
+            <option value="other">أخرى</option>
+          </select>
+        </label>
+        <label class="field" id="p-other-wrap" hidden>حدّد الموقع
+          <input id="p-other" type="text" maxlength="80">
+        </label>
+        <div class="row"><button class="primary" id="p-save" type="submit">حفظ البيانات</button></div>
+        <p class="err" id="p-err" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>نشاطي في الموقع</h2>
+      <div class="stats">
+        <div class="stat"><b id="a-ops">0</b><span>عدد عمليات السحب</span></div>
+        <div class="stat"><b id="a-pieces">0</b><span>إجمالي الحبات</span></div>
+        <div class="stat"><b id="a-kinds">0</b><span>أنواع مختلفة</span></div>
+      </div>
+      <h3 style="margin:16px 0 8px;font-size:1rem">حسب نوع الدواء</h3>
+      <div class="meta" id="a-by-kind"></div>
+      <h3 style="margin:16px 0 8px;font-size:1rem">آخر السحوبات</h3>
+      <ul class="list" id="a-history"></ul>
+    </div>
+
+    <div class="panel">
+      <h2>مراسلة الموقع</h2>
+      <p class="muted">ستصل رسالتك إلى المشرف، وسيرد عليك عبر بريدك المسجّل.</p>
+      <form id="contact-form" class="wrap" style="gap:12px">
+        <label class="field">الرسالة
+          <textarea id="c-body" maxlength="2000" required></textarea>
+        </label>
+        <div class="row"><button class="primary" id="c-send" type="submit">إرسال</button></div>
+        <p class="muted" id="c-status" role="status"></p>
+        <p class="err" id="c-err" role="alert"></p>
+      </form>
+      <h3 style="margin:16px 0 8px;font-size:1rem">رسائلي السابقة</h3>
+      <ul class="list" id="c-list"></ul>
+    </div>
   </section>
 
   <!-- admin view -->
@@ -214,6 +273,16 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
         <h2>المخزون</h2>
         <div id="arows"></div>
       </section>
+
+      <section class="panel">
+        <h2>رسائل الزوار</h2>
+        <ul class="list" id="inbox"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>الزوار المسجّلون</h2>
+        <div id="users"></div>
+      </section>
     </div>
   </section>
 
@@ -234,6 +303,7 @@ const CONFIG = {
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
   var member = false, memberMode = "login";
+  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [];
   var drafts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -287,10 +357,10 @@ const CONFIG = {
       return;
     }
     var m = await sb.from("medicines").select("*").order("expiry");
-    var w = await sb.from("withdrawals").select("med_id,qty");
+    var w = await sb.from("withdrawals").select("med_id,qty,user_id,created_at");
     if (m.error || w.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
     meds = m.data || [];
-    wds = (w.data || []).map(function (x) { return { medId: x.med_id, qty: x.qty }; });
+    wds = (w.data || []).map(function (x) { return { medId: x.med_id, qty: x.qty, userId: x.user_id, at: x.created_at }; });
     render();
   }
 
@@ -298,34 +368,204 @@ const CONFIG = {
     var s = await sb.auth.getSession();
     member = !!s.data.session;
     if (!member) {
-      isAdmin = false;
+      isAdmin = false; myId = null;
       $("m-user").hidden = true; $("m-guest").hidden = false;
+      $("tab-account").hidden = true;
+      if (currentView === "account") currentView = "visitor";
       return;
     }
+    myId = s.data.session.user.id;
     var r = await sb.from("admins").select("user_id").maybeSingle();
     isAdmin = !!(r.data);
     var email = s.data.session.user.email || "";
     $("who").textContent = email;
     $("m-email").textContent = email;
     $("m-user").hidden = false; $("m-guest").hidden = true; $("member-form").hidden = true;
+    $("tab-account").hidden = false;
   }
 
   /* ---------- routing ---------- */
   var currentView = "visitor";
   function show(v) { currentView = v; route(); }
   function route() {
-    var adm = currentView === "admin";
-    $("v-visitor").hidden = adm;
+    var adm = currentView === "admin", acc = currentView === "account" && member;
+    $("v-visitor").hidden = adm || acc;
+    $("v-account").hidden = !acc;
     $("v-admin").hidden = !adm;
     $("login").hidden = !(adm && !isAdmin);
     $("admin-body").hidden = !(adm && isAdmin);
+    var active = adm ? "admin" : acc ? "account" : "visitor";
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (a) {
-      a.setAttribute("aria-current", (a.getAttribute("data-v") === (adm ? "admin" : "visitor")) ? "page" : "false");
+      a.setAttribute("aria-current", (a.getAttribute("data-v") === active) ? "page" : "false");
     });
+    if (acc) loadAccount();
+    if (adm && isAdmin) loadInbox();
     render();
   }
 
   function render() { renderVisitor(); if (isAdmin) renderAdmin(); }
+
+  /* ---------- account (members) ---------- */
+  function dateOf(iso) {
+    var d = new Date(iso);
+    return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+  var WORK = { lobby: "ردهة", dispensing: "منفذ صرف", other: "أخرى" };
+  function workLabel(p) {
+    if (!p || !p.workplace) return "لم يُحدَّد";
+    return p.workplace === "other" && p.workplace_other ? "أخرى: " + p.workplace_other : WORK[p.workplace];
+  }
+  function syncWorkField() { $("p-other-wrap").hidden = $("p-work").value !== "other"; }
+  $("p-work").addEventListener("change", syncWorkField);
+
+  async function loadAccount() {
+    if (!member || !myId) return;
+    var p = await sb.from("profiles").select("workplace,workplace_other").eq("user_id", myId).maybeSingle();
+    if (!p.error && p.data) myProfile = p.data;
+    $("p-work").value = myProfile.workplace || "";
+    $("p-other").value = myProfile.workplace_other || "";
+    syncWorkField();
+    renderActivity();
+    loadMyMessages();
+  }
+
+  function renderActivity() {
+    var mine = wds.filter(function (w) { return w.userId === myId; });
+    var total = 0, byKind = {};
+    mine.forEach(function (w) {
+      total += w.qty;
+      var m = meds.filter(function (x) { return x.id === w.medId; })[0];
+      var k = (m && m.kind) || "غير محدد";
+      byKind[k] = (byKind[k] || 0) + w.qty;
+    });
+    $("a-ops").textContent = mine.length;
+    $("a-pieces").textContent = total;
+    $("a-kinds").textContent = Object.keys(byKind).length;
+
+    var kinds = $("a-by-kind"); kinds.textContent = "";
+    Object.keys(byKind).sort(function (a, b) { return byKind[b] - byKind[a]; }).forEach(function (k) {
+      kinds.appendChild(el("span", null, k + ": " + byKind[k] + " حبة"));
+    });
+    if (!mine.length) kinds.appendChild(el("span", null, "لا توجد سحوبات بعد"));
+
+    var hist = $("a-history"); hist.textContent = "";
+    mine.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 30).forEach(function (w) {
+      var m = meds.filter(function (x) { return x.id === w.medId; })[0];
+      hist.appendChild(el("li", null, (m ? m.name : "دواء محذوف") + " — " + w.qty + " حبة — " + dateOf(w.at)));
+    });
+    if (!mine.length) hist.appendChild(el("li", "muted", "لم تسحب أي دواء بعد."));
+  }
+
+  $("profile-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var err = $("p-err"); err.textContent = "";
+    var work = $("p-work").value, other = $("p-other").value.trim();
+    if (!work) { err.textContent = "اختر موقع العمل."; return; }
+    if (work === "other" && !other) { err.textContent = "اكتب موقع العمل."; return; }
+    var btn = $("p-save"); btn.disabled = true;
+    var r = await sb.from("profiles").update({ workplace: work, workplace_other: work === "other" ? other : null }).eq("user_id", myId);
+    btn.disabled = false;
+    if (r.error) { err.textContent = "تعذر الحفظ. حاول مرة أخرى."; return; }
+    myProfile = { workplace: work, workplace_other: work === "other" ? other : null };
+    note("تم حفظ البيانات.", true);
+  });
+
+  async function loadMyMessages() {
+    var r = await sb.from("messages").select("id,body,is_read,created_at").eq("user_id", myId).order("created_at", { ascending: false }).limit(20);
+    var list = $("c-list"); list.textContent = "";
+    if (r.error) return;
+    (r.data || []).forEach(function (x) {
+      var li = el("li", null, x.body);
+      li.appendChild(el("div", "muted", dateOf(x.created_at) + (x.is_read ? " — تمت القراءة" : " — لم تُقرأ بعد")));
+      list.appendChild(li);
+    });
+    if (!(r.data || []).length) list.appendChild(el("li", "muted", "لا توجد رسائل بعد."));
+  }
+
+  $("contact-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var body = $("c-body").value.trim(), err = $("c-err"), st = $("c-status"), btn = $("c-send");
+    err.textContent = ""; st.textContent = "";
+    if (!body) { err.textContent = "اكتب نص الرسالة."; return; }
+    btn.disabled = true;
+    try {
+      var ins = await sb.from("messages").insert({ user_id: myId, body: body });
+      if (ins.error) { err.textContent = "تعذر إرسال الرسالة. حاول مرة أخرى."; return; }
+      $("c-body").value = "";
+      st.textContent = "تم إرسال رسالتك إلى المشرف.";
+      // نسخة إلى بريد المشرف، وإن تعذرت تبقى الرسالة محفوظة لدى المشرف في لوحة الإدارة
+      try {
+        var s = await sb.auth.getSession();
+        var res = await fetch(CONFIG.SUPABASE_URL + "/functions/v1/notify-admin", {
+          method: "POST",
+          headers: { "content-type": "application/json", apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + s.data.session.access_token },
+          body: JSON.stringify({ body: body })
+        });
+        if (!res.ok) st.textContent = "حُفظت رسالتك لدى المشرف، لكن تعذر إرسال نسخة إلى بريده.";
+      } catch (e2) {
+        st.textContent = "حُفظت رسالتك لدى المشرف، لكن تعذر إرسال نسخة إلى بريده.";
+      }
+      loadMyMessages();
+    } catch (e) {
+      err.textContent = "تعذر الاتصال بالخادم. حاول مرة أخرى.";
+    } finally { btn.disabled = false; }
+  });
+
+  /* ---------- admin: inbox and users ---------- */
+  async function loadInbox() {
+    if (!isAdmin) return;
+    var m = await sb.from("messages").select("id,user_id,body,is_read,created_at").order("created_at", { ascending: false }).limit(100);
+    var p = await sb.from("profiles").select("user_id,email,workplace,workplace_other");
+    if (!m.error) inboxMsgs = m.data || [];
+    if (!p.error) profilesAll = p.data || [];
+    renderInbox();
+    renderUsers();
+  }
+
+  function emailOf(uid) {
+    var p = profilesAll.filter(function (x) { return x.user_id === uid; })[0];
+    return p ? p.email : "—";
+  }
+
+  function renderInbox() {
+    var box = $("inbox"); box.textContent = "";
+    if (!inboxMsgs.length) { box.appendChild(el("li", "muted", "لا توجد رسائل.")); return; }
+    inboxMsgs.forEach(function (x) {
+      var li = el("li", x.is_read ? null : "unread");
+      li.appendChild(el("div", "muted", emailOf(x.user_id) + " — " + dateOf(x.created_at)));
+      li.appendChild(el("div", null, x.body));
+      if (!x.is_read) {
+        var b = el("button", "ghost", "تعليم كمقروءة");
+        b.style.marginTop = "6px";
+        b.addEventListener("click", async function () {
+          var r = await sb.from("messages").update({ is_read: true }).eq("id", x.id);
+          if (r.error) { note("تعذر التحديث."); return; }
+          x.is_read = true; renderInbox();
+        });
+        li.appendChild(b);
+      }
+      box.appendChild(li);
+    });
+  }
+
+  function renderUsers() {
+    var box = $("users"); box.textContent = "";
+    var head = el("div", "trow head");
+    ["البريد", "موقع العمل", "الحبات المسحوبة", "آخر سحب"].forEach(function (h) { head.appendChild(el("span", null, h)); });
+    box.appendChild(head);
+    if (!profilesAll.length) { box.appendChild(el("div", "empty", "لا يوجد زوار مسجّلون.")); return; }
+    profilesAll.forEach(function (p) {
+      var mine = wds.filter(function (w) { return w.userId === p.user_id; });
+      var pieces = mine.reduce(function (s, w) { return s + w.qty; }, 0);
+      var last = mine.reduce(function (a, w) { return !a || w.at > a ? w.at : a; }, "");
+      var row = el("div", "trow");
+      row.appendChild(el("span", null, p.email || "—"));
+      row.appendChild(el("span", null, workLabel(p)));
+      row.appendChild(el("span", null, String(pieces)));
+      row.appendChild(el("span", null, last ? dateOf(last) : "—"));
+      box.appendChild(row);
+    });
+  }
 
   /* ---------- visitor ---------- */
   function renderVisitor() {

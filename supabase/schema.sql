@@ -97,3 +97,51 @@ $$;
 
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- بيانات الزائر (موقع العمل) وتُنشأ تلقائياً عند إنشاء الحساب
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email text not null default '',
+  workplace text check (workplace in ('lobby','dispensing','other')),
+  workplace_other text check (char_length(workplace_other) <= 80),
+  created_at timestamptz not null default now()
+);
+
+-- رسائل الزوار إلى المشرف
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 2000),
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (user_id, email) values (new.id, coalesce(new.email, ''))
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+alter table public.profiles enable row level security;
+alter table public.messages enable row level security;
+grant select, insert, update on public.messages to authenticated;
+grant select on public.profiles to authenticated;
+grant update (workplace, workplace_other) on public.profiles to authenticated;
+
+create policy "own profile read" on public.profiles for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy "own profile update" on public.profiles for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own messages insert" on public.messages for insert to authenticated
+  with check (user_id = auth.uid());
+create policy "own or admin messages read" on public.messages for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+create policy "admin messages update" on public.messages for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
