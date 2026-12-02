@@ -149,6 +149,19 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       <form id="member-form" hidden>
         <label class="field">البريد الإلكتروني<input id="m-mail" type="email" autocomplete="username" dir="ltr" required></label>
         <label class="field">كلمة المرور<input id="m-pass" type="password" autocomplete="current-password" minlength="6" dir="ltr" required></label>
+        <div id="m-work-wrap" class="wrap" style="gap:10px" hidden>
+          <label class="field">موقع العمل (إجباري)
+            <select id="m-work">
+              <option value="">اختر موقع العمل</option>
+              <option value="lobby">ردهة</option>
+              <option value="dispensing">منفذ صرف</option>
+              <option value="other">أخرى</option>
+            </select>
+          </label>
+          <label class="field" id="m-work-other-wrap" hidden>حدّد الموقع
+            <input id="m-work-other" type="text" maxlength="80">
+          </label>
+        </div>
         <div class="row">
           <button class="primary" id="m-submit" type="submit">دخول</button>
           <button class="ghost" id="m-mode" type="button">ليس لدي حساب، أنشئ حساباً</button>
@@ -734,8 +747,10 @@ const CONFIG = {
     $("m-submit").textContent = m === "signup" ? "إنشاء الحساب" : "دخول";
     $("m-mode").textContent = m === "signup" ? "لدي حساب، سجّل الدخول" : "ليس لدي حساب، أنشئ حساباً";
     $("m-pass").setAttribute("autocomplete", m === "signup" ? "new-password" : "current-password");
+    $("m-work-wrap").hidden = m !== "signup";
     $("m-err").textContent = ""; $("m-status").textContent = "";
   }
+  $("m-work").addEventListener("change", function () { $("m-work-other-wrap").hidden = $("m-work").value !== "other"; });
   function memberError(e) {
     var m = (e && e.message) || "";
     if (m.indexOf("already registered") >= 0) return "هذا البريد مسجّل مسبقاً. سجّل الدخول بدلاً من ذلك.";
@@ -781,11 +796,17 @@ const CONFIG = {
     ev.preventDefault();
     var email = $("m-mail").value.trim(), pass = $("m-pass").value;
     var err = $("m-err"), st = $("m-status"), btn = $("m-submit");
+    var work = $("m-work").value, workOther = $("m-work-other").value.trim();
+    if (memberMode === "signup") {
+      if (!work) { err.textContent = "اختر موقع العمل."; return; }
+      if (work === "other" && !workOther) { err.textContent = "اكتب موقع العمل."; return; }
+    }
     err.textContent = ""; st.textContent = memberMode === "signup" ? "جارٍ إنشاء الحساب..." : "جارٍ الدخول...";
     btn.disabled = true;
     try {
+      // بيانات الموقع تُحفظ مع الحساب نفسه، لأن تأكيد البريد قد يمنع الجلسة من الوجود وقت الإنشاء
       var r = memberMode === "signup"
-        ? await sb.auth.signUp({ email: email, password: pass })
+        ? await sb.auth.signUp({ email: email, password: pass, options: { data: { workplace: work, workplace_other: work === "other" ? workOther : null } } })
         : await sb.auth.signInWithPassword({ email: email, password: pass });
       if (r.error) { st.textContent = ""; err.textContent = memberError(r.error); return; }
       $("m-pass").value = "";

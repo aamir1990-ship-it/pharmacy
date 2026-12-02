@@ -118,8 +118,14 @@ create table if not exists public.messages (
 
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  w text := new.raw_user_meta_data->>'workplace';
+  wo text;
 begin
-  insert into public.profiles (user_id, email) values (new.id, coalesce(new.email, ''))
+  if w not in ('lobby','dispensing','other') then w := null; end if;
+  wo := case when w = 'other' then left(nullif(trim(new.raw_user_meta_data->>'workplace_other'), ''), 80) else null end;
+  insert into public.profiles (user_id, email, workplace, workplace_other)
+  values (new.id, coalesce(new.email, ''), w, wo)
   on conflict (user_id) do nothing;
   return new;
 end;
