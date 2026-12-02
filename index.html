@@ -41,7 +41,7 @@ h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; marg
 .sub, .muted { color: var(--muted); margin: 2px 0 0; font-size: .9rem; }
 header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
 .tabs { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
-.tab { color: var(--muted); text-decoration: none; padding: 7px 14px; border-radius: 7px; font-weight: 500; }
+.tab { color: var(--muted); background: transparent; border: 0; cursor: pointer; font: inherit; padding: 7px 14px; border-radius: 7px; font-weight: 500; }
 .tab[aria-current="page"] { background: var(--accent); color: var(--accent-fg); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -122,8 +122,8 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
       <p class="sub">معلومات الأدوية ورصيدها المتاح</p>
     </div>
     <nav class="tabs" aria-label="الصفحات">
-      <a class="tab" href="#" data-v="visitor" aria-current="page">المخزن</a>
-      <a class="tab" href="#admin" data-v="admin">الإدارة</a>
+      <button class="tab" type="button" data-v="visitor" aria-current="page">المخزن</button>
+      <button class="tab" type="button" data-v="admin">الإدارة</button>
     </nav>
   </header>
 
@@ -278,8 +278,10 @@ const CONFIG = {
   }
 
   /* ---------- routing ---------- */
+  var currentView = "visitor";
+  function show(v) { currentView = v; route(); }
   function route() {
-    var adm = location.hash === "#admin";
+    var adm = currentView === "admin";
     $("v-visitor").hidden = adm;
     $("v-admin").hidden = !adm;
     $("login").hidden = !(adm && !isAdmin);
@@ -547,7 +549,9 @@ const CONFIG = {
   });
 
   /* ---------- start ---------- */
-  window.addEventListener("hashchange", route);
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
+    b.addEventListener("click", function () { show(b.getAttribute("data-v")); });
+  });
   (async function init() {
     await checkSession();
     route();
