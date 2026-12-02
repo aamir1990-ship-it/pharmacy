@@ -457,8 +457,17 @@ const CONFIG = {
     err.textContent = ""; st.textContent = "جارٍ الدخول...";
     btn.disabled = true;
     try {
-      var r = await sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value });
-      if (r.error) { st.textContent = ""; err.textContent = "البريد أو كلمة المرور غير صحيحة."; return; }
+      var timeout = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 15000); });
+      var r = await Promise.race([
+        sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value }),
+        timeout
+      ]);
+      if (r.error) {
+        st.textContent = "";
+        err.textContent = "فشل الدخول: " + (r.error.message || r.error.status || "خطأ غير معروف") + ".";
+        console.error("signIn error", r.error);
+        return;
+      }
       $("l-pass").value = "";
       await checkSession();
       st.textContent = "";
@@ -470,7 +479,11 @@ const CONFIG = {
       }
       route();
     } catch (e) {
-      st.textContent = ""; err.textContent = "تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.";
+      st.textContent = "";
+      err.textContent = e && e.message === "timeout"
+        ? "لم يصل رد من خادم Supabase خلال 15 ثانية. تحقق من الإنترنت أو جرّب شبكة أخرى."
+        : "تعذر الدخول: " + ((e && e.message) || "خطأ غير معروف") + ".";
+      console.error("signIn exception", e);
     } finally { btn.disabled = false; }
   });
   $("logout").addEventListener("click", function () { sb.auth.signOut(); });
