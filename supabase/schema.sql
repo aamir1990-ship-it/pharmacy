@@ -80,3 +80,20 @@ create policy "self admin row" on public.admins for select
 -- تحديث الواجهة لحظياً عند تغيّر البيانات
 alter publication supabase_realtime add table public.medicines;
 alter publication supabase_realtime add table public.withdrawals;
+
+-- يحذف الزائر حسابه نفسه (المشرف لا يحذف حسابه من الموقع)
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not_signed_in';
+  end if;
+  if public.is_admin() then
+    raise exception 'admin_cannot_delete';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

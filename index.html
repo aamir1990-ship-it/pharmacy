@@ -132,7 +132,10 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
       </div>
       <div id="m-user" class="row" hidden>
         <span class="muted">مرحباً، <b id="m-email"></b></span>
-        <button id="m-logout" type="button">تسجيل الخروج</button>
+        <div class="row">
+          <button id="m-logout" type="button">تسجيل الخروج</button>
+          <button id="m-delete" type="button" class="danger">حذف حسابي</button>
+        </div>
       </div>
       <form id="member-form" hidden>
         <label class="field">البريد الإلكتروني<input id="m-mail" type="email" autocomplete="username" dir="ltr" required></label>
@@ -506,6 +509,34 @@ const CONFIG = {
   });
   $("m-mode").addEventListener("click", function () { setMemberMode(memberMode === "login" ? "signup" : "login"); });
   $("m-logout").addEventListener("click", function () { sb.auth.signOut(); });
+  $("m-delete").addEventListener("click", async function () {
+    if (!confirm("سيتم حذف حسابك نهائياً ولن تتمكن من الدخول به مرة أخرى. هل أنت متأكد؟")) return;
+    var note = $("note");
+    var btn = $("m-delete");
+    btn.disabled = true;
+    try {
+      var r = await sb.rpc("delete_my_account");
+      if (r.error) {
+        note.className = "note";
+        note.textContent = r.error.message && r.error.message.indexOf("admin_cannot_delete") >= 0
+          ? "حساب المشرف لا يمكن حذفه من هنا."
+          : "تعذر حذف الحساب. حاول مرة أخرى.";
+        note.hidden = false;
+        return;
+      }
+      await sb.auth.signOut();
+      note.className = "note ok";
+      note.textContent = "تم حذف الحساب.";
+      note.hidden = false;
+      await checkSession();
+      await loadAll();
+      route();
+    } catch (e) {
+      note.className = "note";
+      note.textContent = "تعذر الاتصال بالخادم. حاول مرة أخرى.";
+      note.hidden = false;
+    } finally { btn.disabled = false; }
+  });
   $("member-form").addEventListener("submit", async function (ev) {
     ev.preventDefault();
     var email = $("m-mail").value.trim(), pass = $("m-pass").value;
