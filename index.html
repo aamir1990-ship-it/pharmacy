@@ -151,7 +151,7 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
   <section id="v-admin" class="wrap" hidden>
     <form id="login" class="panel gate" hidden>
       <h2>تسجيل دخول المشرف</h2>
-      <label class="field">البريد الإلكتروني<input id="l-email" type="email" autocomplete="username" dir="ltr" required></label>
+      <label class="field">البريد الإلكتروني أو رقم الهاتف<input id="l-email" type="text" autocomplete="username" dir="ltr" placeholder="name@mail.com أو 07xxxxxxxxx" required></label>
       <label class="field">كلمة المرور<input id="l-pass" type="password" autocomplete="current-password" dir="ltr" required></label>
       <button class="primary" id="l-btn" type="submit">دخول</button>
       <p class="muted" id="l-status" role="status"></p>
@@ -454,6 +454,15 @@ const CONFIG = {
   });
 
   /* ---------- login ---------- */
+  // Email if it contains "@", otherwise a phone number. Iraqi local numbers (07...) get +964.
+  function loginCredentials(raw, password) {
+    var v = String(raw || "").trim();
+    if (v.indexOf("@") > 0) return { email: v, password: password };
+    var p = v.replace(/[\s\-()]/g, "");
+    if (p.indexOf("00") === 0) p = "+" + p.slice(2);
+    if (p.charAt(0) === "0") p = "+964" + p.slice(1);
+    return { phone: p, password: password };
+  }
   $("login").addEventListener("submit", async function (ev) {
     ev.preventDefault();
     var err = $("l-err"), st = $("l-status"), btn = $("l-btn");
@@ -462,7 +471,7 @@ const CONFIG = {
     try {
       var timeout = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 15000); });
       var r = await Promise.race([
-        sb.auth.signInWithPassword({ email: $("l-email").value.trim(), password: $("l-pass").value }),
+        sb.auth.signInWithPassword(loginCredentials($("l-email").value, $("l-pass").value)),
         timeout
       ]);
       if (r.error) {
