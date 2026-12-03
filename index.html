@@ -615,6 +615,19 @@ const CONFIG = {
     return p ? p.email : "—";
   }
 
+  // يرسل الرد إلى بريد الزائر، ويُرجع true إذا نجح الإرسال
+  async function notifyReply(id) {
+    try {
+      var s = await sb.auth.getSession();
+      var res = await fetch(CONFIG.SUPABASE_URL + "/functions/v1/notify-reply", {
+        method: "POST",
+        headers: { "content-type": "application/json", apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + s.data.session.access_token },
+        body: JSON.stringify({ message_id: id })
+      });
+      return res.ok;
+    } catch (e) { return false; }
+  }
+
   // صندوق الرسائل للمشرف الرئيسي فقط: قراءة، رد، وحذف
   function renderInbox() {
     var box = $("inbox"); box.textContent = "";
@@ -659,7 +672,10 @@ const CONFIG = {
         var r = await sb.from("messages").update({ reply: text, reply_at: new Date().toISOString(), is_read: true }).eq("id", x.id);
         send.disabled = false;
         if (r.error) { rerr.textContent = "تعذر حفظ الرد. حاول مرة أخرى."; return; }
-        x.reply = text; x.is_read = true; renderInbox();
+        x.reply = text; x.is_read = true;
+        var sent = await notifyReply(x.id);
+        note(sent ? "تم إرسال الرد إلى بريد الزائر." : "حُفظ الرد داخل الموقع، لكن تعذر إرسال نسخة إلى البريد.", sent);
+        renderInbox();
       });
       form.appendChild(ta);
       form.appendChild(send);
