@@ -144,7 +144,6 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       <div id="m-guest">
         <p class="muted">لعرض الكميات المتوفرة وسحب الحبات، سجّل حساباً أو ادخل بحسابك.</p>
         <button class="primary" id="m-open" type="button">تسجيل الدخول أو إنشاء حساب</button>
-        <button class="ghost" id="m-google" type="button">الدخول بحساب Google</button>
       </div>
       <div id="m-user" class="row" hidden>
         <span class="muted">مرحباً، <b id="m-email"></b></span>
@@ -474,9 +473,6 @@ const CONFIG = {
     $("p-work").value = myProfile.workplace || "";
     $("p-other").value = myProfile.workplace_other || "";
     syncWorkField();
-    if (!myProfile.full_name || !myProfile.job_title || !myProfile.workplace) {
-      note("أكمل الاسم الكامل والعنوان الوظيفي وموقع العمل في بياناتك لاستخدام الموقع.");
-    }
     renderActivity();
     loadMyMessages();
   }
@@ -1035,12 +1031,6 @@ const CONFIG = {
     $("member-form").hidden = false; $("m-open").hidden = true; $("m-mail").focus();
   });
   $("m-mode").addEventListener("click", function () { setMemberMode(memberMode === "login" ? "signup" : "login"); });
-  $("m-google").addEventListener("click", async function () {
-    try {
-      var r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href.split("#")[0] } });
-      if (r.error) { note("تعذر تسجيل الدخول بحساب Google. تأكد من تفعيل المزوّد في الإعدادات."); }
-    } catch (e) { note("تعذر الاتصال بـ Google. حاول مرة أخرى."); }
-  });
   $("m-logout").addEventListener("click", function () { sb.auth.signOut(); });
   $("m-delete").addEventListener("click", async function () {
     if (!confirm("سيتم حذف حسابك نهائياً ولن تتمكن من الدخول به مرة أخرى. هل أنت متأكد؟")) return;
