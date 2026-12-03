@@ -156,6 +156,15 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
         <label class="field">البريد الإلكتروني<input id="m-mail" type="email" autocomplete="username" dir="ltr" required></label>
         <label class="field">كلمة المرور<input id="m-pass" type="password" autocomplete="current-password" minlength="6" dir="ltr" required></label>
         <div id="m-work-wrap" class="wrap" style="gap:10px" hidden>
+          <label class="field">الاسم الكامل (إجباري)
+            <input id="m-fullname" type="text" maxlength="80" autocomplete="name">
+          </label>
+          <label class="field">العنوان (إجباري)
+            <input id="m-address" type="text" maxlength="200" autocomplete="street-address">
+          </label>
+          <label class="field">الوظيفة (إجباري)
+            <input id="m-job" type="text" maxlength="80">
+          </label>
           <label class="field">موقع العمل (إجباري)
             <select id="m-work">
               <option value="">اختر موقع العمل</option>
@@ -193,6 +202,15 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
     <div class="panel">
       <h2>بياناتي</h2>
       <form id="profile-form" class="wrap" style="gap:12px">
+        <label class="field">الاسم الكامل
+          <input id="p-fullname" type="text" maxlength="80" required>
+        </label>
+        <label class="field">العنوان
+          <input id="p-address" type="text" maxlength="200" required>
+        </label>
+        <label class="field">الوظيفة
+          <input id="p-job" type="text" maxlength="80" required>
+        </label>
         <label class="field">موقع العمل
           <select id="p-work" required>
             <option value="">اختر موقع العمل</option>
@@ -453,8 +471,11 @@ const CONFIG = {
 
   async function loadAccount() {
     if (!member || !myId) return;
-    var p = await sb.from("profiles").select("workplace,workplace_other").eq("user_id", myId).maybeSingle();
+    var p = await sb.from("profiles").select("workplace,workplace_other,full_name,address,job_title").eq("user_id", myId).maybeSingle();
     if (!p.error && p.data) myProfile = p.data;
+    $("p-fullname").value = myProfile.full_name || "";
+    $("p-address").value = myProfile.address || "";
+    $("p-job").value = myProfile.job_title || "";
     $("p-work").value = myProfile.workplace || "";
     $("p-other").value = myProfile.workplace_other || "";
     syncWorkField();
@@ -493,13 +514,20 @@ const CONFIG = {
     ev.preventDefault();
     var err = $("p-err"); err.textContent = "";
     var work = $("p-work").value, other = $("p-other").value.trim();
+    var fullName = $("p-fullname").value.trim(), address = $("p-address").value.trim(), jobTitle = $("p-job").value.trim();
+    if (!fullName) { err.textContent = "اكتب الاسم الكامل."; return; }
+    if (!address) { err.textContent = "اكتب العنوان."; return; }
+    if (!jobTitle) { err.textContent = "اكتب الوظيفة."; return; }
     if (!work) { err.textContent = "اختر موقع العمل."; return; }
     if (work === "other" && !other) { err.textContent = "اكتب موقع العمل."; return; }
     var btn = $("p-save"); btn.disabled = true;
-    var r = await sb.from("profiles").update({ workplace: work, workplace_other: work === "other" ? other : null }).eq("user_id", myId);
+    var r = await sb.from("profiles").update({
+      full_name: fullName, address: address, job_title: jobTitle,
+      workplace: work, workplace_other: work === "other" ? other : null
+    }).eq("user_id", myId);
     btn.disabled = false;
     if (r.error) { err.textContent = "تعذر الحفظ. حاول مرة أخرى."; return; }
-    myProfile = { workplace: work, workplace_other: work === "other" ? other : null };
+    myProfile = { full_name: fullName, address: address, job_title: jobTitle, workplace: work, workplace_other: work === "other" ? other : null };
     note("تم حفظ البيانات.", true);
   });
 
@@ -1044,7 +1072,11 @@ const CONFIG = {
     var email = $("m-mail").value.trim(), pass = $("m-pass").value;
     var err = $("m-err"), st = $("m-status"), btn = $("m-submit");
     var work = $("m-work").value, workOther = $("m-work-other").value.trim();
+    var fullName = $("m-fullname").value.trim(), address = $("m-address").value.trim(), jobTitle = $("m-job").value.trim();
     if (memberMode === "signup") {
+      if (!fullName) { err.textContent = "اكتب الاسم الكامل."; return; }
+      if (!address) { err.textContent = "اكتب العنوان."; return; }
+      if (!jobTitle) { err.textContent = "اكتب الوظيفة."; return; }
       if (!work) { err.textContent = "اختر موقع العمل."; return; }
       if (work === "other" && !workOther) { err.textContent = "اكتب موقع العمل."; return; }
     }
@@ -1053,7 +1085,7 @@ const CONFIG = {
     try {
       // بيانات الموقع تُحفظ مع الحساب نفسه، لأن تأكيد البريد قد يمنع الجلسة من الوجود وقت الإنشاء
       var r = memberMode === "signup"
-        ? await sb.auth.signUp({ email: email, password: pass, options: { data: { workplace: work, workplace_other: work === "other" ? workOther : null } } })
+        ? await sb.auth.signUp({ email: email, password: pass, options: { data: { full_name: fullName, address: address, job_title: jobTitle, workplace: work, workplace_other: work === "other" ? workOther : null } } })
         : await sb.auth.signInWithPassword({ email: email, password: pass });
       if (r.error) { st.textContent = ""; err.textContent = memberError(r.error); return; }
       $("m-pass").value = "";
