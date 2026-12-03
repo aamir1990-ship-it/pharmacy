@@ -302,6 +302,17 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
         <h2>الزوار المسجّلون</h2>
         <div id="users"></div>
       </section>
+
+      <section class="panel">
+        <h2>المشرفون</h2>
+        <form id="admin-add-form" class="toolbar">
+          <input id="ad-email" type="email" dir="ltr" placeholder="بريد الشخص المسجّل في الموقع" required>
+          <button class="primary" id="ad-add" type="submit">إضافة مشرف</button>
+        </form>
+        <p class="err" id="ad-err" role="alert"></p>
+        <p class="muted">يجب أن يكون الشخص مسجلاً في الموقع أولاً، ثم تُضاف له صلاحية الإدارة من هنا.</p>
+        <div id="admins"></div>
+      </section>
     </div>
   </section>
 
@@ -539,7 +550,59 @@ const CONFIG = {
     if (!p.error) profilesAll = p.data || [];
     renderInbox();
     renderUsers();
+    loadAdmins();
   }
+
+  /* ---------- admin: manage admins ---------- */
+  async function loadAdmins() {
+    if (!isAdmin) return;
+    var r = await sb.rpc("list_admins");
+    if (r.error) { note("تعذر تحميل قائمة المشرفين."); return; }
+    renderAdmins(r.data || []);
+  }
+
+  function renderAdmins(list) {
+    var box = $("admins"); box.textContent = "";
+    list.forEach(function (a) {
+      var row = el("div", "trow");
+      row.style.gridTemplateColumns = "1fr auto";
+      row.appendChild(el("span", null, a.email || "—"));
+      if (a.user_id === myId) {
+        row.appendChild(el("span", "muted", "أنت"));
+      } else {
+        var b = el("button", "danger", "إزالة الصلاحية");
+        b.addEventListener("click", async function () {
+          if (!confirm("إزالة صلاحية الإدارة من " + a.email + "؟")) return;
+          var r = await sb.rpc("remove_admin", { p_user: a.user_id });
+          if (r.error) { note("تعذرت الإزالة. حاول مرة أخرى."); return; }
+          note("تمت إزالة الصلاحية.", true);
+          loadAdmins();
+        });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+    if (!list.length) box.appendChild(el("div", "empty", "لا يوجد مشرفون."));
+  }
+
+  $("admin-add-form").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var err = $("ad-err"); err.textContent = "";
+    var email = $("ad-email").value.trim();
+    var btn = $("ad-add"); btn.disabled = true;
+    try {
+      var r = await sb.rpc("add_admin", { p_email: email });
+      if (r.error) {
+        err.textContent = r.error.message && r.error.message.indexOf("user_not_found") >= 0
+          ? "لا يوجد حساب مسجّل بهذا البريد. يجب أن ينشئ الشخص حساباً في الموقع أولاً."
+          : "تعذرت الإضافة. حاول مرة أخرى.";
+        return;
+      }
+      $("ad-email").value = "";
+      note("تمت إضافة المشرف.", true);
+      loadAdmins();
+    } finally { btn.disabled = false; }
+  });
 
   function emailOf(uid) {
     var p = profilesAll.filter(function (x) { return x.user_id === uid; })[0];

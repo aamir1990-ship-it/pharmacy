@@ -151,3 +151,44 @@ create policy "own or admin messages read" on public.messages for select to auth
   using (user_id = auth.uid() or public.is_admin());
 create policy "admin messages update" on public.messages for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+-- إدارة المشرفين (للمشرف فقط)
+create or replace function public.list_admins()
+returns table (user_id uuid, email text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+    select a.user_id, coalesce(u.email, '')::text
+    from public.admins a join auth.users u on u.id = a.user_id
+    order by u.email;
+end;
+$$;
+
+create or replace function public.add_admin(p_email text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  select u.id into uid from auth.users u where lower(u.email) = lower(trim(p_email));
+  if uid is null then raise exception 'user_not_found'; end if;
+  insert into public.admins (user_id) values (uid) on conflict (user_id) do nothing;
+end;
+$$;
+
+create or replace function public.remove_admin(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_user = auth.uid() then raise exception 'cannot_remove_self'; end if;
+  delete from public.admins where user_id = p_user;
+end;
+$$;
+
+revoke execute on function public.list_admins() from public, anon;
+revoke execute on function public.add_admin(text) from public, anon;
+revoke execute on function public.remove_admin(uuid) from public, anon;
+grant execute on function public.list_admins() to authenticated;
+grant execute on function public.add_admin(text) to authenticated;
+grant execute on function public.remove_admin(uuid) to authenticated;
