@@ -206,3 +206,36 @@ begin
   delete from public.admins where user_id = p_user;
 end;
 $$;
+
+-- إخفاء حساب المشرف الرئيسي عن بقية المشرفين
+create or replace function public.is_main_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from auth.users where id = auth.uid() and lower(email) = 'amir.mansoor22@gmail.com');
+$$;
+
+create or replace function public.hidden_from_admins(p_uid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select not public.is_main_admin()
+     and exists (select 1 from auth.users where id = p_uid and lower(email) = 'amir.mansoor22@gmail.com');
+$$;
+
+drop policy if exists "own profile read" on public.profiles;
+create policy "own profile read" on public.profiles for select to authenticated
+  using (user_id = auth.uid() or (public.is_admin() and not public.hidden_from_admins(user_id)));
+
+drop policy if exists "own or admin messages read" on public.messages;
+create policy "own or admin messages read" on public.messages for select to authenticated
+  using (user_id = auth.uid() or (public.is_admin() and not public.hidden_from_admins(user_id)));
+
+create or replace function public.list_admins()
+returns table (user_id uuid, email text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+    select a.user_id, coalesce(u.email, '')::text
+    from public.admins a join auth.users u on u.id = a.user_id
+    where not public.hidden_from_admins(a.user_id)
+    order by u.email;
+end;
+$$;
