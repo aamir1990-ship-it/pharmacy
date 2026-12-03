@@ -277,10 +277,9 @@ $$;
 revoke execute on function public.admin_delete_visitor(uuid) from public, anon;
 grant execute on function public.admin_delete_visitor(uuid) to authenticated;
 
--- بيانات إلزامية للزائر: الاسم الكامل والعنوان والوظيفة
+-- بيانات إلزامية للزائر: الاسم الكامل والعنوان الوظيفي
 alter table public.profiles
   add column if not exists full_name text check (char_length(full_name) <= 80),
-  add column if not exists address text check (char_length(address) <= 200),
   add column if not exists job_title text check (char_length(job_title) <= 80);
 
 create or replace function public.handle_new_user()
@@ -291,11 +290,10 @@ declare
 begin
   if w not in ('lobby','dispensing','other') then w := null; end if;
   wo := case when w = 'other' then left(nullif(trim(new.raw_user_meta_data->>'workplace_other'), ''), 80) else null end;
-  insert into public.profiles (user_id, email, workplace, workplace_other, full_name, address, job_title)
+  insert into public.profiles (user_id, email, workplace, workplace_other, full_name, job_title)
   values (
     new.id, coalesce(new.email, ''), w, wo,
     left(nullif(trim(new.raw_user_meta_data->>'full_name'), ''), 80),
-    left(nullif(trim(new.raw_user_meta_data->>'address'), ''), 200),
     left(nullif(trim(new.raw_user_meta_data->>'job_title'), ''), 80)
   )
   on conflict (user_id) do nothing;
@@ -303,4 +301,4 @@ begin
 end;
 $$;
 
-grant update (workplace, workplace_other, full_name, address, job_title) on public.profiles to authenticated;
+grant update (workplace, workplace_other, full_name, job_title) on public.profiles to authenticated;
