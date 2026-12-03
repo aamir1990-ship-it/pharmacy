@@ -56,11 +56,20 @@ Deno.serve(async (req) => {
   const emails = Array.from(new Set((profs ?? []).map((p) => (p.email || "").trim()).filter((e) => e.includes("@"))));
   if (!emails.length) return json({ ok: true, sent: 0 });
 
-  const cell = (label: string, value: unknown) =>
-    `<tr>
-      <td style="background:#eef3fa;color:#1f3a5f;font-weight:700;padding:10px 14px;border:1px solid #d5deea;width:40%;text-align:right">${label}</td>
-      <td style="padding:10px 14px;border:1px solid #d5deea;text-align:right;color:#111">${esc(value) || "—"}</td>
-    </tr>`;
+  const fields: [string, unknown][] = [
+    ["الاسم التجاري", m.name],
+    ["الاسم العلمي", m.sci],
+    ["الشركة", m.company],
+    ["نوع الدواء", m.kind],
+    ["الكمية المتوفرة", m.qty],
+    ["تاريخ الانتهاء", m.expiry],
+  ];
+  const headCells = fields
+    .map(([label]) => `<th style="background:#2d5a8c;color:#ffffff;padding:10px 8px;border:1px solid #2d5a8c;text-align:center;font-weight:700">${label}</th>`)
+    .join("");
+  const valueCells = fields
+    .map(([, value]) => `<td style="padding:12px 8px;border:1px solid #d5deea;text-align:center;color:#111;font-weight:600">${esc(value) || "—"}</td>`)
+    .join("");
 
   const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#f4f6fa;padding:16px">
     <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #d5deea">
@@ -68,21 +77,16 @@ Deno.serve(async (req) => {
         <div style="font-size:13px;opacity:.85">الصيدلية الداخلية - الادوية الخارجية</div>
         <div style="font-size:18px;font-weight:700;margin-top:4px">دواء جديد في المخزن</div>
       </div>
+      <div style="overflow-x:auto">
       <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">
         <thead>
-          <tr>
-            <th style="background:#2d5a8c;color:#ffffff;padding:10px 14px;border:1px solid #2d5a8c;text-align:right" colspan="2">معلومات الدواء</th>
-          </tr>
+          <tr>${headCells}</tr>
         </thead>
         <tbody>
-          ${cell("الاسم التجاري", m.name)}
-          ${cell("الاسم العلمي", m.sci)}
-          ${cell("الشركة", m.company)}
-          ${cell("نوع الدواء", m.kind)}
-          ${cell("الكمية المتوفرة", m.qty)}
-          ${cell("تاريخ الانتهاء", m.expiry)}
+          <tr>${valueCells}</tr>
         </tbody>
       </table>
+      </div>
       <div style="padding:12px 18px;color:#666;font-size:12px;border-top:1px solid #d5deea">
         أنت تتلقى هذه الرسالة لأنك مسجّل في مخزن الأدوية.
       </div>
