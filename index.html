@@ -109,6 +109,8 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .trow { display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .9rem; align-items: center; overflow-wrap: anywhere; }
 .trow:last-child { border-bottom: 0; }
 .trow.head { color: var(--muted); font-size: .82rem; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.linkbtn[aria-expanded="true"] { text-decoration: underline; }
 @media (max-width: 600px) { .trow { grid-template-columns: 1fr 1fr; } .trow.head { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -316,7 +318,7 @@ const CONFIG = {
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
   var member = false, memberMode = "login";
-  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [];
+  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null;
   var drafts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -572,12 +574,44 @@ const CONFIG = {
       var pieces = mine.reduce(function (s, w) { return s + w.qty; }, 0);
       var last = mine.reduce(function (a, w) { return !a || w.at > a ? w.at : a; }, "");
       var row = el("div", "trow");
-      row.appendChild(el("span", null, p.email || "—"));
+      var nameBtn = el("button", "linkbtn", p.email || "—");
+      nameBtn.type = "button";
+      nameBtn.setAttribute("aria-expanded", String(openUser === p.user_id));
+      nameBtn.addEventListener("click", function () {
+        openUser = openUser === p.user_id ? null : p.user_id;
+        renderUsers();
+      });
+      row.appendChild(nameBtn);
       row.appendChild(el("span", null, workLabel(p)));
       row.appendChild(el("span", null, String(pieces)));
       row.appendChild(el("span", null, last ? dateOf(last) : "—"));
       box.appendChild(row);
+      if (openUser === p.user_id) box.appendChild(userDetail(p, mine));
     });
+  }
+
+  // قائمة المواد التي استلمها الزائر مع عدد الحبات وعدد عمليات السحب
+  function userDetail(p, mine) {
+    var wrap = el("div", "panel");
+    wrap.style.marginBottom = "8px";
+    wrap.appendChild(el("h3", null, "المواد التي استلمها: " + (p.email || "")));
+    var byMed = {};
+    mine.forEach(function (w) {
+      if (!byMed[w.medId]) byMed[w.medId] = { qty: 0, ops: 0 };
+      byMed[w.medId].qty += w.qty;
+      byMed[w.medId].ops += 1;
+    });
+    var ids = Object.keys(byMed).sort(function (a, b) { return byMed[b].qty - byMed[a].qty; });
+    var ul = el("ul", "list");
+    ul.style.marginTop = "10px";
+    ids.forEach(function (id) {
+      var m = meds.filter(function (x) { return x.id === id; })[0];
+      var label = m ? m.name + (m.kind ? " (" + m.kind + ")" : "") : "دواء محذوف";
+      ul.appendChild(el("li", null, label + " — " + byMed[id].qty + " حبة، " + byMed[id].ops + " عملية سحب"));
+    });
+    if (!ids.length) ul.appendChild(el("li", "muted", "لم يسحب أي دواء بعد."));
+    wrap.appendChild(ul);
+    return wrap;
   }
 
   /* ---------- visitor ---------- */
