@@ -293,7 +293,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
         <div id="arows"></div>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="inbox-panel">
         <h2>رسائل الزوار</h2>
         <ul class="list" id="inbox"></ul>
       </section>
@@ -333,7 +333,7 @@ const CONFIG = {
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
   var member = false, memberMode = "login";
-  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null;
+  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null, isMainAdmin = false;
   var drafts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -398,7 +398,8 @@ const CONFIG = {
     var s = await sb.auth.getSession();
     member = !!s.data.session;
     if (!member) {
-      isAdmin = false; myId = null;
+      isAdmin = false; isMainAdmin = false; myId = null;
+      $("inbox-panel").hidden = true;
       $("m-user").hidden = true; $("m-guest").hidden = false;
       $("tab-account").hidden = true;
       if (currentView === "account") currentView = "visitor";
@@ -408,6 +409,8 @@ const CONFIG = {
     var r = await sb.from("admins").select("user_id").maybeSingle();
     isAdmin = !!(r.data);
     var email = s.data.session.user.email || "";
+    isMainAdmin = isAdmin && email.toLowerCase() === "amir.mansoor22@gmail.com";
+    $("inbox-panel").hidden = !isMainAdmin;
     $("who").textContent = email;
     $("m-email").textContent = email;
     $("m-user").hidden = false; $("m-guest").hidden = true; $("member-form").hidden = true;
@@ -501,12 +504,13 @@ const CONFIG = {
   });
 
   async function loadMyMessages() {
-    var r = await sb.from("messages").select("id,body,is_read,created_at").eq("user_id", myId).order("created_at", { ascending: false }).limit(20);
+    var r = await sb.from("messages").select("id,body,is_read,created_at,reply,reply_at").eq("user_id", myId).order("created_at", { ascending: false }).limit(20);
     var list = $("c-list"); list.textContent = "";
     if (r.error) return;
     (r.data || []).forEach(function (x) {
       var li = el("li", null, x.body);
       li.appendChild(el("div", "muted", dateOf(x.created_at) + (x.is_read ? " — تمت القراءة" : " — لم تُقرأ بعد")));
+      if (x.reply) li.appendChild(el("div", "note ok", "رد المشرف: " + x.reply));
       list.appendChild(li);
     });
     if (!(r.data || []).length) list.appendChild(el("li", "muted", "لا توجد رسائل بعد."));
@@ -611,23 +615,70 @@ const CONFIG = {
     return p ? p.email : "—";
   }
 
+  // صندوق الرسائل للمشرف الرئيسي فقط: قراءة، رد، وحذف
   function renderInbox() {
     var box = $("inbox"); box.textContent = "";
+    if (!isMainAdmin) return;
     if (!inboxMsgs.length) { box.appendChild(el("li", "muted", "لا توجد رسائل.")); return; }
     inboxMsgs.forEach(function (x) {
       var li = el("li", x.is_read ? null : "unread");
       li.appendChild(el("div", "muted", emailOf(x.user_id) + " — " + dateOf(x.created_at)));
       li.appendChild(el("div", null, x.body));
+
+      if (x.reply) {
+        var rep = el("div", "note ok", "ردّك: " + x.reply);
+        rep.style.marginTop = "8px";
+        li.appendChild(rep);
+      }
+
+      var acts = el("div", "row");
+      acts.style.marginTop = "8px";
       if (!x.is_read) {
-        var b = el("button", "ghost", "تعليم كمقروءة");
-        b.style.marginTop = "6px";
-        b.addEventListener("click", async function () {
+        var rb = el("button", "ghost", "تعليم كمقروءة");
+        rb.addEventListener("click", async function () {
           var r = await sb.from("messages").update({ is_read: true }).eq("id", x.id);
           if (r.error) { note("تعذر التحديث."); return; }
           x.is_read = true; renderInbox();
         });
-        li.appendChild(b);
+        acts.appendChild(rb);
       }
+      var replyBtn = el("button", "ghost", x.reply ? "تعديل الرد" : "رد");
+      var form = el("div", "wrap");
+      form.style.marginTop = "8px";
+      form.hidden = true;
+      var ta = el("textarea");
+      ta.maxLength = 2000;
+      ta.value = x.reply || "";
+      var send = el("button", "primary", "إرسال الرد");
+      var rerr = el("p", "err");
+      send.addEventListener("click", async function () {
+        var text = ta.value.trim();
+        rerr.textContent = "";
+        if (!text) { rerr.textContent = "اكتب نص الرد."; return; }
+        send.disabled = true;
+        var r = await sb.from("messages").update({ reply: text, reply_at: new Date().toISOString(), is_read: true }).eq("id", x.id);
+        send.disabled = false;
+        if (r.error) { rerr.textContent = "تعذر حفظ الرد. حاول مرة أخرى."; return; }
+        x.reply = text; x.is_read = true; renderInbox();
+      });
+      form.appendChild(ta);
+      form.appendChild(send);
+      form.appendChild(rerr);
+      replyBtn.addEventListener("click", function () { form.hidden = !form.hidden; if (!form.hidden) ta.focus(); });
+      acts.appendChild(replyBtn);
+
+      var del = el("button", "danger", "حذف");
+      del.addEventListener("click", async function () {
+        if (!confirm("حذف هذه الرسالة نهائياً؟")) return;
+        var r = await sb.from("messages").delete().eq("id", x.id);
+        if (r.error) { note("تعذر الحذف."); return; }
+        inboxMsgs = inboxMsgs.filter(function (m) { return m.id !== x.id; });
+        renderInbox();
+      });
+      acts.appendChild(del);
+
+      li.appendChild(acts);
+      li.appendChild(form);
       box.appendChild(li);
     });
   }

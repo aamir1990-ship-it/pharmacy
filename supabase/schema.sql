@@ -239,3 +239,19 @@ begin
     order by u.email;
 end;
 $$;
+
+-- رسائل الزوار: المشرف الرئيسي فقط يقرأ ويرد ويحذف
+alter table public.messages add column if not exists reply text check (char_length(reply) <= 2000);
+alter table public.messages add column if not exists reply_at timestamptz;
+grant delete on public.messages to authenticated;
+
+drop policy if exists "own or admin messages read" on public.messages;
+create policy "own or main admin messages read" on public.messages for select to authenticated
+  using (user_id = auth.uid() or public.is_main_admin());
+
+drop policy if exists "admin messages update" on public.messages;
+create policy "main admin messages update" on public.messages for update to authenticated
+  using (public.is_main_admin()) with check (public.is_main_admin());
+
+create policy "main admin messages delete" on public.messages for delete to authenticated
+  using (public.is_main_admin());
