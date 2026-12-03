@@ -759,6 +759,22 @@ const CONFIG = {
     });
     if (!ids.length) ul.appendChild(el("li", "muted", "لم يسحب أي دواء بعد."));
     wrap.appendChild(ul);
+    // حذف الحساب: للمشرف الرئيسي فقط
+    if (isMainAdmin) {
+      var del = el("button", "danger", "حذف هذا الحساب");
+      del.type = "button";
+      del.style.marginTop = "12px";
+      del.addEventListener("click", async function () {
+        if (!confirm("حذف حساب " + (p.email || "") + " نهائياً؟ لا يمكن التراجع.")) return;
+        del.disabled = true;
+        var r = await sb.rpc("admin_delete_visitor", { target: p.user_id });
+        if (r.error) { note("تعذر حذف الحساب."); del.disabled = false; return; }
+        openUser = null;
+        note("تم حذف الحساب.", true);
+        await loadInbox();
+      });
+      wrap.appendChild(del);
+    }
     return wrap;
   }
 

@@ -255,3 +255,24 @@ create policy "main admin messages update" on public.messages for update to auth
 
 create policy "main admin messages delete" on public.messages for delete to authenticated
   using (public.is_main_admin());
+
+-- يحذف المشرف الرئيسي حساب زائر (لا يحذف مشرفاً ولا نفسه)
+create or replace function public.admin_delete_visitor(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_main_admin() then
+    raise exception 'not_main_admin';
+  end if;
+  if exists (select 1 from public.admins where user_id = target) then
+    raise exception 'cannot_delete_admin';
+  end if;
+  if exists (select 1 from auth.users where id = target and lower(email) = 'amir.mansoor22@gmail.com') then
+    raise exception 'protected_admin';
+  end if;
+  delete from public.profiles where user_id = target;
+  delete from auth.users where id = target;
+end;
+$$;
+
+revoke execute on function public.admin_delete_visitor(uuid) from public, anon;
+grant execute on function public.admin_delete_visitor(uuid) to authenticated;
