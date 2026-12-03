@@ -333,7 +333,7 @@ const CONFIG = {
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
   var member = false, memberMode = "login";
-  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null, isMainAdmin = false;
+  var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null, openMed = null, isMainAdmin = false;
   var drafts = {};
 
   function $(id) { return document.getElementById(id); }
@@ -865,9 +865,44 @@ const CONFIG = {
         if (res.error) note("تعذر الحذف. تأكد من صلاحياتك.");
         else await loadAll();
       });
-      a.appendChild(be); a.appendChild(bd); r.appendChild(a);
+      var bm = el("button", "ghost", "الحركة");
+      bm.setAttribute("aria-expanded", String(openMed === m.id));
+      bm.addEventListener("click", function () { openMed = openMed === m.id ? null : m.id; renderAdmin(); });
+      a.appendChild(bm); a.appendChild(be); a.appendChild(bd); r.appendChild(a);
       box.appendChild(r);
+      if (openMed === m.id) box.appendChild(movementDetail(m));
     });
+  }
+
+  // سجل حركة الدواء: الإضافة ثم كل عملية سحب بالترتيب الزمني مع الرصيد بعد كل حركة
+  function movementDetail(m) {
+    var cols = "1fr 0.8fr 0.7fr 1.6fr 0.8fr";
+    var wrap = el("div", "panel");
+    wrap.style.margin = "8px 0 12px";
+    wrap.appendChild(el("h3", null, "حركة: " + (m.name || "")));
+    var events = [{ at: m.created_at || "", type: "إضافة", qty: m.qty, who: "—", delta: m.qty }];
+    wds.filter(function (w) { return w.medId === m.id; }).forEach(function (w) {
+      events.push({ at: w.at || "", type: "سحب", qty: w.qty, who: emailOf(w.userId), delta: -w.qty });
+    });
+    events.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+    var head = el("div", "trow head");
+    head.style.gridTemplateColumns = cols;
+    ["التاريخ", "النوع", "الكمية", "المستلم", "الرصيد بعدها"].forEach(function (h) { head.appendChild(el("span", null, h)); });
+    wrap.appendChild(head);
+    var bal = 0;
+    events.forEach(function (e) {
+      bal += e.delta;
+      var row = el("div", "trow");
+      row.style.gridTemplateColumns = cols;
+      row.appendChild(el("span", null, e.at ? dateOf(e.at) : "—"));
+      row.appendChild(el("span", null, e.type));
+      row.appendChild(el("span", null, String(e.qty)));
+      row.appendChild(el("span", null, e.who));
+      row.appendChild(el("span", null, String(bal)));
+      wrap.appendChild(row);
+    });
+    wrap.appendChild(el("p", "muted", "الرصيد الحالي: " + balance(m) + " حبة. الكمية عند الإضافة لا تتغير في السجل حتى لو عدّلت الكمية لاحقاً."));
+    return wrap;
   }
 
   function resetForm() {
