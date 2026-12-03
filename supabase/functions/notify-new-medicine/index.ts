@@ -56,17 +56,37 @@ Deno.serve(async (req) => {
   const emails = Array.from(new Set((profs ?? []).map((p) => (p.email || "").trim()).filter((e) => e.includes("@"))));
   if (!emails.length) return json({ ok: true, sent: 0 });
 
-  const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8">
-    <h2 style="margin:0 0 8px">دواء جديد في المخزن</h2>
-    <table cellpadding="6" style="border-collapse:collapse">
-      <tr><td><b>الاسم التجاري</b></td><td>${esc(m.name)}</td></tr>
-      <tr><td><b>الاسم العلمي</b></td><td>${esc(m.sci) || "—"}</td></tr>
-      <tr><td><b>الشركة</b></td><td>${esc(m.company)}</td></tr>
-      <tr><td><b>نوع الدواء</b></td><td>${esc(m.kind) || "—"}</td></tr>
-      <tr><td><b>الكمية المتوفرة</b></td><td>${esc(m.qty)}</td></tr>
-      <tr><td><b>تاريخ الانتهاء</b></td><td>${esc(m.expiry)}</td></tr>
-    </table>
-    <p style="color:#666">أنت تتلقى هذه الرسالة لأنك مسجّل في مخزن الأدوية.</p>
+  const cell = (label: string, value: unknown) =>
+    `<tr>
+      <td style="background:#eef3fa;color:#1f3a5f;font-weight:700;padding:10px 14px;border:1px solid #d5deea;width:40%;text-align:right">${label}</td>
+      <td style="padding:10px 14px;border:1px solid #d5deea;text-align:right;color:#111">${esc(value) || "—"}</td>
+    </tr>`;
+
+  const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#f4f6fa;padding:16px">
+    <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #d5deea">
+      <div style="background:#1f3a5f;color:#ffffff;padding:14px 18px">
+        <div style="font-size:13px;opacity:.85">الصيدلية الداخلية - الادوية الخارجية</div>
+        <div style="font-size:18px;font-weight:700;margin-top:4px">دواء جديد في المخزن</div>
+      </div>
+      <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">
+        <thead>
+          <tr>
+            <th style="background:#2d5a8c;color:#ffffff;padding:10px 14px;border:1px solid #2d5a8c;text-align:right" colspan="2">معلومات الدواء</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${cell("الاسم التجاري", m.name)}
+          ${cell("الاسم العلمي", m.sci)}
+          ${cell("الشركة", m.company)}
+          ${cell("نوع الدواء", m.kind)}
+          ${cell("الكمية المتوفرة", m.qty)}
+          ${cell("تاريخ الانتهاء", m.expiry)}
+        </tbody>
+      </table>
+      <div style="padding:12px 18px;color:#666;font-size:12px;border-top:1px solid #d5deea">
+        أنت تتلقى هذه الرسالة لأنك مسجّل في مخزن الأدوية.
+      </div>
+    </div>
   </div>`;
 
   // نرسل على دفعات، والعناوين في bcc حتى لا يرى الزوار بريد بعضهم
