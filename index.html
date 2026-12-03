@@ -628,6 +628,18 @@ const CONFIG = {
     } catch (e) { return false; }
   }
 
+  // يرسل بريد الدواء الجديد إلى جميع الزوار المسجلين (لا يؤثر فشله على الحفظ)
+  async function notifyNewMedicine(id) {
+    try {
+      var s = await sb.auth.getSession();
+      await fetch(CONFIG.SUPABASE_URL + "/functions/v1/notify-new-medicine", {
+        method: "POST",
+        headers: { "content-type": "application/json", apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + s.data.session.access_token },
+        body: JSON.stringify({ medicine_id: id })
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+
   // صندوق الرسائل للمشرف الرئيسي فقط: قراءة، رد، وحذف
   function renderInbox() {
     var box = $("inbox"); box.textContent = "";
@@ -936,13 +948,15 @@ const CONFIG = {
       return;
     }
     var btn = $("f-submit"); btn.disabled = true;
+    var isNew = !editingId;
     var res = editingId
       ? await sb.from("medicines").update(data).eq("id", editingId)
-      : await sb.from("medicines").insert(data);
+      : await sb.from("medicines").insert(data).select("id").single();
     btn.disabled = false;
     if (res.error) { $("f-err").textContent = "تعذر الحفظ. تأكد من صلاحياتك وحاول مرة أخرى."; return; }
     resetForm();
     note("تم الحفظ.", true);
+    if (isNew && res.data && res.data.id) notifyNewMedicine(res.data.id);
     await loadAll();
   });
 
