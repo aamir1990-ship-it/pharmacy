@@ -379,9 +379,9 @@ const CONFIG = {
   async function loadAll() {
     if (!member) {
       // visitors: information only, read through a view that has no quantities
-      var p = await sb.from("medicines_public").select("*").order("expiry");
+      var p = await sb.from("medicines_public").select("id, name").order("name");
       if (p.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
-      meds = (p.data || []).map(function (x) { return Object.assign({ qty: null }, x); });
+      meds = (p.data || []).map(function (x) { return Object.assign({ qty: null, expiry: null }, x); });
       wds = [];
       render();
       return;
@@ -764,11 +764,17 @@ const CONFIG = {
 
   /* ---------- visitor ---------- */
   function renderVisitor() {
-    var soon = 0, exp = 0;
-    meds.forEach(function (m) { var s = statusOf(m).k; if (s === "soon") soon++; if (s === "expired") exp++; });
-    $("s-total").textContent = meds.length; $("s-soon").textContent = soon; $("s-exp").textContent = exp;
+    var full = !!member; // الزائر يرى اسم الدواء فقط
     var q = query.trim().toLowerCase();
+    if (full) {
+      var soon = 0, exp = 0;
+      meds.forEach(function (m) { var s = statusOf(m).k; if (s === "soon") soon++; if (s === "expired") exp++; });
+      $("s-total").textContent = meds.length; $("s-soon").textContent = soon; $("s-exp").textContent = exp;
+    } else {
+      $("s-total").textContent = meds.length; $("s-soon").textContent = "—"; $("s-exp").textContent = "—";
+    }
     var rows = meds.filter(function (m) {
+      if (!full) return !q || String(m.name || "").toLowerCase().indexOf(q) >= 0;
       var s = statusOf(m).k;
       if (filter === "soon" && s !== "soon") return false;
       if (filter === "expired" && s !== "expired") return false;
@@ -782,6 +788,12 @@ const CONFIG = {
   }
 
   function visitorCard(m) {
+    if (!member) {
+      // الزائر غير المسجل: الاسم التجاري فقط
+      var plain = el("article", "card");
+      plain.appendChild(el("h3", null, m.name || "—"));
+      return plain;
+    }
     var st = statusOf(m), b = balance(m);
     var card = el("article", "card");
     var top = el("div", "card-top");
