@@ -569,6 +569,8 @@ const CONFIG = {
       row.appendChild(el("span", null, a.email || "—"));
       if (a.user_id === myId) {
         row.appendChild(el("span", "muted", "أنت"));
+      } else if ((a.email || "").toLowerCase() === "amir.mansoor22@gmail.com") {
+        row.appendChild(el("span", "muted", "المشرف الرئيسي"));
       } else {
         var b = el("button", "danger", "إزالة الصلاحية");
         b.addEventListener("click", async function () {

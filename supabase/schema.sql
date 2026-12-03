@@ -192,3 +192,17 @@ revoke execute on function public.remove_admin(uuid) from public, anon;
 grant execute on function public.list_admins() to authenticated;
 grant execute on function public.add_admin(text) to authenticated;
 grant execute on function public.remove_admin(uuid) to authenticated;
+
+-- حساب المشرف الرئيسي محمي: لا يُزال من الإدارة ولا يُحذف من الموقع
+create or replace function public.remove_admin(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  target_email text;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_user = auth.uid() then raise exception 'cannot_remove_self'; end if;
+  select lower(u.email) into target_email from auth.users u where u.id = p_user;
+  if target_email = 'amir.mansoor22@gmail.com' then raise exception 'protected_admin'; end if;
+  delete from public.admins where user_id = p_user;
+end;
+$$;
