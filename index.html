@@ -302,6 +302,15 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       </section>
 
       <section class="panel">
+        <h2>استيراد أدوية من ملف</h2>
+        <p class="muted">ملف CSV بالأعمدة: name,sci,company,kind,qty,expiry، أو ملف JSON بالمفاتيح نفسها. التاريخ بصيغة YYYY-MM-DD. لا تضع فاصلة داخل أي قيمة.</p>
+        <input id="imp-file" type="file" accept=".csv,.json,text/csv,application/json">
+        <div id="imp-preview" class="muted" style="margin-top:10px"></div>
+        <p class="err" id="imp-err" role="alert"></p>
+        <button class="primary" id="imp-go" type="button" disabled style="margin-top:8px">استيراد الأدوية</button>
+      </section>
+
+      <section class="panel">
         <h2>المخزون</h2>
         <div id="arows"></div>
       </section>
@@ -1007,6 +1016,77 @@ const CONFIG = {
     note("تم الحفظ.", true);
     if (isNew && res.data && res.data.id) notifyNewMedicine(res.data.id);
     await loadAll();
+  });
+
+  /* ---------- bulk import (admin) ---------- */
+  var importRows = [];
+  function parseCSV(text) {
+    var lines = text.replace(/\r/g, "").split("\n").filter(function (l) { return l.trim(); });
+    if (lines.length < 2) return [];
+    var clean = function (s) { return String(s || "").trim().replace(/^"|"$/g, "").trim(); };
+    var head = lines[0].split(",").map(clean);
+    return lines.slice(1).map(function (l) {
+      var cells = l.split(",").map(clean), o = {};
+      head.forEach(function (k, i) { o[k] = cells[i] || ""; });
+      return o;
+    });
+  }
+  function checkRow(r) {
+    var name = String(r.name || "").trim(), company = String(r.company || "").trim();
+    var sci = String(r.sci || "").trim(), kind = String(r.kind || "").trim();
+    var qty = parseInt(String(r.qty || "").trim(), 10), exp = String(r.expiry || "").trim();
+    if (!name) return "اسم تجاري فارغ";
+    if (!company) return "الشركة فارغة";
+    if (isNaN(qty) || qty < 0) return "الكمية غير صحيحة";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(exp) || isNaN(new Date(exp).getTime())) return "تاريخ الانتهاء يجب أن يكون YYYY-MM-DD";
+    importRows.push({ name: name, sci: sci, company: company, kind: kind, qty: qty, expiry: exp });
+    return null;
+  }
+  $("imp-file").addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    importRows = [];
+    $("imp-go").disabled = true; $("imp-err").textContent = ""; $("imp-preview").textContent = "";
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var raw;
+      try {
+        raw = /\.json$/i.test(f.name) ? JSON.parse(reader.result) : parseCSV(reader.result);
+        if (!Array.isArray(raw)) throw new Error("not array");
+      } catch (e) {
+        $("imp-err").textContent = "تعذر قراءة الملف. تأكد من صيغته."; return;
+      }
+      var errors = [];
+      raw.forEach(function (r, i) {
+        var bad = checkRow(r);
+        if (bad) errors.push("السطر " + (i + 1) + ": " + bad);
+      });
+      $("imp-preview").textContent = "صالح للاستيراد: " + importRows.length + " دواء" +
+        (errors.length ? "، وأخطاء: " + errors.length + " (" + errors.slice(0, 5).join("؛ ") + (errors.length > 5 ? "..." : "") + ")" : "");
+      $("imp-go").disabled = importRows.length === 0;
+    };
+    reader.readAsText(f, "utf-8");
+  });
+  $("imp-go").addEventListener("click", async function () {
+    if (!importRows.length) return;
+    var btn = $("imp-go"), err = $("imp-err");
+    btn.disabled = true; err.textContent = "";
+    var done = 0;
+    try {
+      while (importRows.length) {
+        var chunk = importRows.slice(0, 50);
+        var res = await sb.from("medicines").insert(chunk);
+        if (res.error) throw res.error;
+        importRows.splice(0, chunk.length);
+        done += chunk.length;
+      }
+      note("تم استيراد " + done + " دواء.", true);
+      importRows = []; $("imp-file").value = ""; $("imp-preview").textContent = "";
+      await loadAll();
+    } catch (e) {
+      err.textContent = "توقف الاستيراد بعد " + done + " دواء. تحقق من الملف وحاول مرة أخرى.";
+      btn.disabled = importRows.length === 0;
+    }
   });
 
   /* ---------- member accounts ---------- */
