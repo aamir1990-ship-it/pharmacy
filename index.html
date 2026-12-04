@@ -80,6 +80,11 @@ button:disabled { opacity: .55; cursor: default; }
 .bal span { font-size: .75rem; color: var(--muted); }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .84rem; color: var(--muted); }
 .meta span { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+/* بيانات العلاج: كل حقل سطر ثابت، اسم الحقل في العمود الأول ثم قيمته بجانبه */
+.fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin-top: 10px; font-size: .92rem; align-items: baseline; }
+.fields .fl { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.fields .fv { overflow-wrap: anywhere; }
+.fields .fv.ltr { direction: ltr; text-align: right; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 500; width: fit-content; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
@@ -934,17 +939,15 @@ const CONFIG = {
     var top = el("div", "card-top");
     var left = el("div");
     left.appendChild(el("h3", null, m.name || "—"));
-    if (m.sci) left.appendChild(el("div", "sci", "الاسم العلمي: " + m.sci));
-    var meta = el("div", "meta");
-    function field(label, value) {
-      var sp = el("span");
-      sp.appendChild(el("b", null, label + ": "));
-      sp.appendChild(document.createTextNode(value));
-      return sp;
+    var meta = el("div", "fields");
+    function field(label, value, isLtr) {
+      meta.appendChild(el("span", "fl", label));
+      meta.appendChild(el("span", isLtr ? "fv ltr" : "fv", String(value)));
     }
-    if (m.company) meta.appendChild(field("الشركة", m.company));
-    if (m.kind) meta.appendChild(field("النوع", m.kind));
-    meta.appendChild(field("تاريخ الانتهاء", fmt(m.expiry)));
+    if (m.sci) field("الاسم العلمي", m.sci, true);
+    if (m.company) field("الشركة", m.company, false);
+    if (m.kind) field("النوع", m.kind, false);
+    field("تاريخ الانتهاء", fmt(m.expiry), false);
     left.appendChild(meta);
     top.appendChild(left);
     if (b !== null) {
