@@ -512,11 +512,14 @@ const CONFIG = {
     if (!mine.length) kinds.appendChild(el("span", null, "لا توجد سحوبات بعد"));
 
     var hist = $("a-history"); hist.textContent = "";
-    mine.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 30).forEach(function (w) {
+    var sorted = mine.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    var pgi = paginate("activity", sorted);
+    pgi.items.forEach(function (w) {
       var m = meds.filter(function (x) { return x.id === w.medId; })[0];
       hist.appendChild(el("li", null, (m ? m.name : "دواء محذوف") + " — " + w.qty + " حبة — " + dateOf(w.at)));
     });
     if (!mine.length) hist.appendChild(el("li", "muted", "لم تسحب أي دواء بعد."));
+    drawPager("activity", "a-history", pgi, renderActivity);
   }
 
   $("profile-form").addEventListener("submit", async function (ev) {
@@ -603,7 +606,9 @@ const CONFIG = {
 
   function renderAdmins(list) {
     var box = $("admins"); box.textContent = "";
-    list.forEach(function (a) {
+    var pgi = paginate("admins", list);
+    drawPager("admins", "admins", pgi, function () { renderAdmins(list); });
+    pgi.items.forEach(function (a) {
       var row = el("div", "trow");
       row.style.gridTemplateColumns = "1fr auto";
       row.appendChild(el("span", null, a.email || "—"));
@@ -680,8 +685,10 @@ const CONFIG = {
   function renderInbox() {
     var box = $("inbox"); box.textContent = "";
     if (!isMainAdmin) return;
-    if (!inboxMsgs.length) { box.appendChild(el("li", "muted", "لا توجد رسائل.")); return; }
-    inboxMsgs.forEach(function (x) {
+    if (!inboxMsgs.length) { box.appendChild(el("li", "muted", "لا توجد رسائل.")); hidePager("inbox"); return; }
+    var pgi = paginate("inbox", inboxMsgs);
+    drawPager("inbox", "inbox", pgi, renderInbox);
+    pgi.items.forEach(function (x) {
       var li = el("li", x.is_read ? null : "unread");
       li.appendChild(el("div", "muted", emailOf(x.user_id) + " — " + dateOf(x.created_at)));
       li.appendChild(el("div", null, x.body));
@@ -752,8 +759,10 @@ const CONFIG = {
     var head = el("div", "trow head");
     ["البريد", "موقع العمل", "الحبات المسحوبة", "آخر سحب"].forEach(function (h) { head.appendChild(el("span", null, h)); });
     box.appendChild(head);
-    if (!profilesAll.length) { box.appendChild(el("div", "empty", "لا يوجد زوار مسجّلون.")); return; }
-    profilesAll.forEach(function (p) {
+    if (!profilesAll.length) { box.appendChild(el("div", "empty", "لا يوجد زوار مسجّلون.")); hidePager("users"); return; }
+    var pgi = paginate("users", profilesAll);
+    drawPager("users", "users", pgi, renderUsers);
+    pgi.items.forEach(function (p) {
       var mine = wds.filter(function (w) { return w.userId === p.user_id; });
       var pieces = mine.reduce(function (s, w) { return s + w.qty; }, 0);
       var last = mine.reduce(function (a, w) { return !a || w.at > a ? w.at : a; }, "");
@@ -844,6 +853,47 @@ const CONFIG = {
     rows.slice(from, from + PAGE_SIZE).forEach(function (m) { box.appendChild(visitorCard(m)); });
     renderPager(pages, rows.length);
   }
+
+  // ترقيم عام لكل القوائم الطويلة: كل قائمة لها مفتاح خاص بها
+  var pg = {};
+  function paginate(key, items) {
+    var n = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    var cur = Math.min(Math.max(pg[key] || 1, 1), n);
+    pg[key] = cur;
+    return { items: items.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE), pages: n, page: cur, total: items.length };
+  }
+  // ينشئ شريط الصفحات بعد العنصر المحدد، ويعيد رسم القائمة عند التنقل
+  function drawPager(key, anchorId, info, redraw) {
+    var anchor = $(anchorId), nav = $("pager-" + key);
+    if (!nav) {
+      nav = document.createElement("nav");
+      nav.id = "pager-" + key; nav.className = "pager"; nav.setAttribute("aria-label", "صفحات القائمة");
+      anchor.parentNode.insertBefore(nav, anchor.nextSibling);
+    }
+    nav.textContent = "";
+    if (info.pages <= 1) { nav.hidden = true; return; }
+    nav.hidden = false;
+    function go(n) { pg[key] = n; redraw(); }
+    var prev = el("button", "ghost", "السابق");
+    prev.disabled = info.page <= 1;
+    prev.addEventListener("click", function () { go(info.page - 1); });
+    nav.appendChild(prev);
+    for (var i = 1; i <= info.pages; i++) {
+      (function (n) {
+        var b = el("button", "ghost", String(n));
+        b.setAttribute("aria-label", "الصفحة " + n);
+        if (n === info.page) b.setAttribute("aria-current", "page");
+        b.addEventListener("click", function () { go(n); });
+        nav.appendChild(b);
+      })(i);
+    }
+    var next = el("button", "ghost", "التالي");
+    next.disabled = info.page >= info.pages;
+    next.addEventListener("click", function () { go(info.page + 1); });
+    nav.appendChild(next);
+    nav.appendChild(el("div", "pinfo", "الصفحة " + info.page + " من " + info.pages + " — إجمالي " + info.total));
+  }
+  function hidePager(key) { var nav = $("pager-" + key); if (nav) { nav.textContent = ""; nav.hidden = true; } }
 
   // أزرار التنقل بين الصفحات: كل صفحة تعرض حتى PAGE_SIZE علاجاً
   function renderPager(pages, total) {
@@ -947,8 +997,10 @@ const CONFIG = {
   function renderAdmin() {
     var box = $("arows");
     box.textContent = "";
-    if (!meds.length) { box.appendChild(el("div", "empty", "لا توجد أدوية بعد. أضف أول دواء من النموذج أعلاه.")); return; }
-    meds.slice().sort(function (a, b) { return (a.name || "").localeCompare(b.name || "", "ar"); }).forEach(function (m) {
+    if (!meds.length) { box.appendChild(el("div", "empty", "لا توجد أدوية بعد. أضف أول دواء من النموذج أعلاه.")); hidePager("arows"); return; }
+    var pgi = paginate("arows", meds.slice().sort(function (a, b) { return (a.name || "").localeCompare(b.name || "", "ar"); }));
+    drawPager("arows", "arows", pgi, renderAdmin);
+    pgi.items.forEach(function (m) {
       var st = statusOf(m), b = balance(m);
       var r = el("div", "arow");
       var nm = el("div", "nm");
