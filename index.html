@@ -60,6 +60,10 @@ button, .btn {
 }
 button.primary, .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 button.ghost { background: transparent; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 18px 0 8px; }
+.pager button { min-width: 40px; padding: 8px 12px; }
+.pager button[aria-current="page"] { background: var(--accent); color: var(--accent-fg); }
+.pager .pinfo { width: 100%; text-align: center; color: var(--muted); font-size: .9rem; }
 button.danger { color: var(--bad); }
 button.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .55; cursor: default; }
@@ -193,6 +197,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       </div>
     </div>
     <div id="cards"></div>
+    <nav id="pager" class="pager" aria-label="صفحات العلاجات" hidden></nav>
   </section>
 
   <!-- account view (members only) -->
@@ -354,6 +359,7 @@ const CONFIG = {
   var sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
+  var page = 1, PAGE_SIZE = 10; // أقصى عدد علاجات في الصفحة الواحدة
   var member = false, memberMode = "login";
   var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null, openMed = null, isMainAdmin = false;
   var drafts = {};
@@ -829,8 +835,41 @@ const CONFIG = {
     });
     var box = $("cards");
     box.textContent = "";
+    renderPager(0, 0);
     if (!rows.length) { box.appendChild(el("div", "panel empty", meds.length ? "لا توجد نتائج مطابقة." : "لم تُضف أي أدوية بعد.")); return; }
-    rows.forEach(function (m) { box.appendChild(visitorCard(m)); });
+    var pages = Math.ceil(rows.length / PAGE_SIZE);
+    if (page > pages) page = pages;
+    if (page < 1) page = 1;
+    var from = (page - 1) * PAGE_SIZE;
+    rows.slice(from, from + PAGE_SIZE).forEach(function (m) { box.appendChild(visitorCard(m)); });
+    renderPager(pages, rows.length);
+  }
+
+  // أزرار التنقل بين الصفحات: كل صفحة تعرض حتى PAGE_SIZE علاجاً
+  function renderPager(pages, total) {
+    var nav = $("pager");
+    nav.textContent = "";
+    if (pages <= 1) { nav.hidden = true; return; }
+    nav.hidden = false;
+    function go(n) { page = n; renderVisitor(); window.scrollTo({ top: $("cards").getBoundingClientRect().top + window.pageYOffset - 80, behavior: "smooth" }); }
+    var prev = el("button", "ghost", "السابق");
+    prev.disabled = page <= 1;
+    prev.addEventListener("click", function () { go(page - 1); });
+    nav.appendChild(prev);
+    for (var i = 1; i <= pages; i++) {
+      (function (n) {
+        var b = el("button", "ghost", String(n));
+        b.setAttribute("aria-label", "الصفحة " + n);
+        if (n === page) b.setAttribute("aria-current", "page");
+        b.addEventListener("click", function () { go(n); });
+        nav.appendChild(b);
+      })(i);
+    }
+    var next = el("button", "ghost", "التالي");
+    next.disabled = page >= pages;
+    next.addEventListener("click", function () { go(page + 1); });
+    nav.appendChild(next);
+    nav.appendChild(el("div", "pinfo", "الصفحة " + page + " من " + pages + " — إجمالي " + total + " علاجاً"));
   }
 
   function visitorCard(m) {
@@ -1268,10 +1307,10 @@ const CONFIG = {
   });
 
   /* ---------- filters ---------- */
-  $("q").addEventListener("input", function () { query = this.value; renderVisitor(); });
+  $("q").addEventListener("input", function () { query = this.value; page = 1; renderVisitor(); });
   Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
     c.addEventListener("click", function () {
-      filter = c.getAttribute("data-f");
+      filter = c.getAttribute("data-f"); page = 1;
       Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (x) { x.setAttribute("aria-pressed", String(x === c)); });
       renderVisitor();
     });
