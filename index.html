@@ -934,11 +934,17 @@ const CONFIG = {
     var top = el("div", "card-top");
     var left = el("div");
     left.appendChild(el("h3", null, m.name || "—"));
-    if (m.sci) left.appendChild(el("div", "sci", m.sci));
+    if (m.sci) left.appendChild(el("div", "sci", "الاسم العلمي: " + m.sci));
     var meta = el("div", "meta");
-    if (m.company) meta.appendChild(el("span", null, m.company));
-    if (m.kind) meta.appendChild(el("span", null, m.kind));
-    meta.appendChild(el("span", null, "ينتهي " + fmt(m.expiry)));
+    function field(label, value) {
+      var sp = el("span");
+      sp.appendChild(el("b", null, label + ": "));
+      sp.appendChild(document.createTextNode(value));
+      return sp;
+    }
+    if (m.company) meta.appendChild(field("الشركة", m.company));
+    if (m.kind) meta.appendChild(field("النوع", m.kind));
+    meta.appendChild(field("تاريخ الانتهاء", fmt(m.expiry)));
     left.appendChild(meta);
     top.appendChild(left);
     if (b !== null) {
