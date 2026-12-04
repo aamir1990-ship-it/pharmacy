@@ -302,3 +302,36 @@ end;
 $$;
 
 grant update (workplace, workplace_other, full_name, job_title) on public.profiles to authenticated;
+
+-- إشعارات المخزون: كل زيادة في كمية دواء تُسجَّل هنا
+create table if not exists public.stock_log (
+  id uuid primary key default gen_random_uuid(),
+  med_id uuid references public.medicines(id) on delete set null,
+  med_name text not null,
+  added integer not null check (added > 0),
+  created_at timestamptz not null default now()
+);
+alter table public.stock_log enable row level security;
+grant select on public.stock_log to authenticated;
+create policy "members read stock log" on public.stock_log for select to authenticated using (true);
+
+create or replace function public.log_stock_addition()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  diff integer;
+begin
+  if tg_op = 'INSERT' then diff := new.qty; else diff := new.qty - old.qty; end if;
+  if diff > 0 then
+    insert into public.stock_log (med_id, med_name, added) values (new.id, new.name, diff);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_stock_log on public.medicines;
+create trigger trg_stock_log after insert or update of qty on public.medicines
+  for each row execute function public.log_stock_addition();
+
+-- آخر وقت اطّلع فيه الزائر على الإشعارات (يُضبط عند إنشاء الحساب، فلا تظهر له الإضافات القديمة)
+alter table public.profiles add column if not exists notif_seen_at timestamptz not null default now();
+grant update (notif_seen_at) on public.profiles to authenticated;

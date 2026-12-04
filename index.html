@@ -85,6 +85,11 @@ button:disabled { opacity: .55; cursor: default; }
 .fields .fl { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .fields .fv { overflow-wrap: anywhere; }
 .fields .fv.ltr { direction: ltr; text-align: right; }
+.notice-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+.notice-box { width: 100%; max-width: 480px; max-height: 80vh; overflow: auto; }
+.notice-box .nitem { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.notice-box .nitem b { color: var(--accent); }
+.notice-box .nitem small { color: var(--muted); }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 500; width: fit-content; }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
@@ -470,6 +475,44 @@ const CONFIG = {
   }
 
   function render() { renderVisitor(); if (isAdmin) renderAdmin(); }
+
+  /* ---------- إشعارات الإضافات للمخزون ---------- */
+  // تظهر لكل حساب مرة واحدة فقط: بعد عرضها يُحدَّث وقت آخر اطلاع في الحساب
+  var noticesFor = null; // الحساب الذي فُحصت إشعاراته في هذه الجلسة
+  async function checkStockNotices() {
+    if (!member || !myId || noticesFor === myId) return;
+    noticesFor = myId;
+    try {
+      var p = await sb.from("profiles").select("notif_seen_at").eq("user_id", myId).maybeSingle();
+      if (p.error || !p.data || !p.data.notif_seen_at) return;
+      var r = await sb.from("stock_log").select("med_name,added,created_at")
+        .gt("created_at", p.data.notif_seen_at).order("created_at", { ascending: false }).limit(20);
+      if (r.error || !r.data || !r.data.length) return;
+      showStockNotices(r.data);
+      await sb.from("profiles").update({ notif_seen_at: r.data[0].created_at }).eq("user_id", myId);
+    } catch (e) { /* الإشعارات اختيارية، ولا تعطل الموقع */ }
+  }
+  function showStockNotices(rows) {
+    var ov = el("div", "notice-overlay");
+    var box = el("div", "panel notice-box");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "إشعارات المخزون");
+    box.appendChild(el("h3", null, "آخر الإضافات للمخزون"));
+    rows.forEach(function (x) {
+      var it = el("div", "nitem");
+      it.appendChild(el("b", null, (x.med_name || "دواء") + " — أُضيف " + x.added + " حبة"));
+      var d = new Date(x.created_at);
+      it.appendChild(el("small", null, dateOf(x.created_at) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes())));
+      box.appendChild(it);
+    });
+    var ok = el("button", "primary", "تم");
+    ok.style.marginTop = "12px";
+    ok.addEventListener("click", function () { ov.remove(); });
+    box.appendChild(ok);
+    ov.appendChild(box);
+    ov.addEventListener("click", function (e) { if (e.target === ov) ov.remove(); });
+    document.body.appendChild(ov);
+  }
 
   /* ---------- account (members) ---------- */
   function dateOf(iso) {
@@ -1320,7 +1363,7 @@ const CONFIG = {
   $("logout").addEventListener("click", function () { sb.auth.signOut(); });
   // Defer Supabase calls out of the auth event; awaiting them inside it can deadlock sign-in.
   sb.auth.onAuthStateChange(function () {
-    setTimeout(async function () { await checkSession(); await loadAll(); route(); }, 0);
+    setTimeout(async function () { await checkSession(); await loadAll(); route(); await checkStockNotices(); }, 0);
   });
 
   /* ---------- photo autofill ---------- */
@@ -1385,6 +1428,7 @@ const CONFIG = {
     await checkSession();
     route();
     await loadAll();
+    await checkStockNotices();
     sb.channel("pharmacy").on("postgres_changes", { event: "*", schema: "public" }, function () { loadAll(); }).subscribe();
   })();
 })();
