@@ -1021,7 +1021,7 @@ const CONFIG = {
   /* ---------- bulk import (admin) ---------- */
   var importRows = [];
   function parseCSV(text) {
-    var lines = text.replace(/\r/g, "").split("\n").filter(function (l) { return l.trim(); });
+    var lines = text.replace(/^﻿/, "").replace(/\r/g, "").split("\n").filter(function (l) { return l.trim(); });
     if (lines.length < 2) return [];
     var clean = function (s) { return String(s || "").trim().replace(/^"|"$/g, "").trim(); };
     var head = lines[0].split(",").map(clean);
