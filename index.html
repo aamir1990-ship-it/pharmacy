@@ -47,6 +47,15 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 .toolbar input { flex: 1 1 220px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .member-bar { display: flex; flex-direction: column; gap: 12px; }
+/* وضع البحث: تغطي قائمة النتائج كامل الشاشة، ولا يظهر غير خانة البحث والنتائج */
+#q-cancel { flex: 0 0 auto; }
+body.searching header.top, body.searching #install-btn, body.searching #install-hint,
+body.searching #v-visitor .stats, body.searching #v-visitor #charts,
+body.searching #v-visitor .member-bar, body.searching #v-visitor .chips { display: none !important; }
+body.searching #v-visitor { position: fixed; inset: 0; z-index: 900; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: 14px max(16px, env(safe-area-inset-left, 0px)) 24px max(16px, env(safe-area-inset-right, 0px)); margin: 0; max-width: none; }
+body.searching #v-visitor .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; }
+body.searching #v-visitor .toolbar { flex-wrap: nowrap; }
+body.searching #v-visitor .toolbar input { flex: 1 1 0; min-width: 0; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 640px) { .charts { grid-template-columns: 1fr 1.4fr; } }
 .ctitle { font-size: 1rem; margin: 0 0 10px; }
@@ -166,6 +175,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
   <section id="v-visitor" class="wrap">
     <div class="panel toolbar">
       <input id="q" type="search" placeholder="ابحث بالاسم التجاري أو العلمي أو الشركة" aria-label="بحث">
+      <button id="q-cancel" class="ghost" type="button" hidden>إلغاء</button>
       <div class="chips" role="group" aria-label="تصفية">
         <button class="chip" data-f="all" aria-pressed="true">الكل</button>
         <button class="chip" data-f="avail" aria-pressed="false">المتوفر</button>
@@ -1521,6 +1531,22 @@ const CONFIG = {
   });
 
   /* ---------- filters ---------- */
+  // وضع البحث على كامل الشاشة: يبدأ عند التركيز على خانة البحث وينتهي بزر إلغاء أو مفتاح Escape
+  function enterSearch() {
+    document.body.classList.add("searching");
+    $("q-cancel").hidden = false;
+    window.scrollTo(0, 0);
+  }
+  function exitSearch() {
+    document.body.classList.remove("searching");
+    $("q-cancel").hidden = true;
+    query = ""; $("q").value = ""; page = 1;
+    $("q").blur();
+    renderVisitor();
+  }
+  $("q").addEventListener("focus", enterSearch);
+  $("q").addEventListener("keydown", function (e) { if (e.key === "Escape") exitSearch(); });
+  $("q-cancel").addEventListener("click", exitSearch);
   $("q").addEventListener("input", function () { query = this.value; page = 1; renderVisitor(); });
   Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
     c.addEventListener("click", function () {
