@@ -53,13 +53,12 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 .srow .sbal { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 12px; font-weight: 700; white-space: nowrap; font-size: .9rem; }
 /* وضع البحث: تغطي قائمة النتائج كامل الشاشة، ولا يظهر غير خانة البحث والنتائج */
 #q-cancel { flex: 0 0 auto; }
-body.searching header.top, body.searching #install-btn, body.searching #install-hint,
-body.searching #v-visitor .stats, body.searching #v-visitor #charts,
-body.searching #v-visitor .member-bar, body.searching #v-visitor .chips { display: none !important; }
-body.searching #v-visitor { position: fixed; inset: 0; z-index: 900; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: 14px max(16px, env(safe-area-inset-left, 0px)) 24px max(16px, env(safe-area-inset-right, 0px)); margin: 0; max-width: none; }
-body.searching #v-visitor .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; }
-body.searching #v-visitor .toolbar { flex-wrap: nowrap; }
-body.searching #v-visitor .toolbar input { flex: 1 1 0; min-width: 0; }
+/* وضع البحث: لوحة تظهر فوق الواجهة، والصفحة خلفها مغشّاة وتبقى ظاهرة */
+body.searching::before { content: ""; position: fixed; inset: 0; z-index: 800; background: rgba(8, 12, 22, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.search-panel { position: fixed; top: 0; left: 0; right: 0; z-index: 900; background: var(--bg); max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 0 0 18px 18px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); padding: 14px max(16px, env(safe-area-inset-left, 0px)) 18px max(16px, env(safe-area-inset-right, 0px)); }
+.search-panel .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; }
+.search-panel .toolbar input { flex: 1 1 0; min-width: 0; }
+.search-panel .chips { display: none; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 640px) { .charts { grid-template-columns: 1fr 1.4fr; } }
 .ctitle { font-size: 1rem; margin: 0 0 10px; }
@@ -175,6 +174,8 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
   </header>
 
   <p id="install-hint" class="muted" hidden></p>
+  <!-- لوحة البحث: تُنقل إليها خانة البحث والنتائج عند فتح البحث -->
+  <div id="search-panel" class="search-panel" hidden></div>
   <!-- visitor view -->
   <section id="v-visitor" class="wrap">
     <div class="panel toolbar">
@@ -1554,11 +1555,23 @@ const CONFIG = {
   /* ---------- filters ---------- */
   // وضع البحث على كامل الشاشة: يبدأ عند التركيز على خانة البحث وينتهي بزر إلغاء أو مفتاح Escape
   function enterSearch() {
+    if (document.body.classList.contains("searching")) return;
+    var sp = $("search-panel");
+    sp.appendChild(document.querySelector("#v-visitor .toolbar"));
+    sp.appendChild($("cards"));
+    sp.appendChild($("pager"));
+    sp.hidden = false;
     document.body.classList.add("searching");
     $("q-cancel").hidden = false;
-    window.scrollTo(0, 0);
+    sp.scrollTop = 0;
   }
   function exitSearch() {
+    if (!document.body.classList.contains("searching")) return;
+    var vis = $("v-visitor");
+    vis.insertBefore(document.querySelector("#search-panel .toolbar"), vis.firstChild);
+    vis.appendChild($("cards"));
+    vis.appendChild($("pager"));
+    $("search-panel").hidden = true;
     document.body.classList.remove("searching");
     $("q-cancel").hidden = true;
     query = ""; $("q").value = ""; page = 1;
