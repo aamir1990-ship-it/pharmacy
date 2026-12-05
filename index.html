@@ -153,7 +153,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       <h1>الصيدلية الداخلية - الادوية الخارجية</h1>
       <p class="sub">معلومات الأدوية ورصيدها المتاح</p>
     </div>
-    <button id="install-btn" class="primary" type="button" hidden>تثبيت التطبيق على أندرويد</button>
+    <button id="install-btn" class="primary" type="button">تثبيت التطبيق</button>
     <nav class="tabs" aria-label="الصفحات">
       <button class="tab" type="button" data-v="visitor" aria-current="page">المخزن</button>
       <button class="tab" type="button" data-v="account" id="tab-account" hidden>حسابي</button>
@@ -161,7 +161,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
     </nav>
   </header>
 
-  <p id="install-hint" class="muted" hidden>من متصفح Chrome على أندرويد: اضغط النقاط الثلاث ⋮ في الأعلى ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
+  <p id="install-hint" class="muted" hidden></p>
   <!-- visitor view -->
   <section id="v-visitor" class="wrap">
     <div class="panel toolbar">
@@ -1498,7 +1498,9 @@ const CONFIG = {
   var deferredInstall = null;
   var isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
   var isAndroid = /android/i.test(navigator.userAgent);
-  if (isAndroid && !isStandalone) $("install-btn").hidden = false;
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  // الزر ظاهر دائماً إلا إذا كان التطبيق مثبتاً بالفعل
+  if (isStandalone) $("install-btn").hidden = true;
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredInstall = e; });
   window.addEventListener("appinstalled", function () { deferredInstall = null; $("install-btn").hidden = true; });
   $("install-btn").addEventListener("click", async function () {
@@ -1509,7 +1511,13 @@ const CONFIG = {
       $("install-btn").hidden = true;
       return;
     }
-    $("install-hint").hidden = !$("install-hint").hidden;
+    var hint = $("install-hint");
+    hint.textContent = isIOS
+      ? "على iPhone: افتح الموقع في Safari، اضغط زر المشاركة ⬆︎ ثم اختر «إضافة إلى الشاشة الرئيسية»."
+      : isAndroid
+        ? "على أندرويد: من متصفح Chrome اضغط النقاط الثلاث ⋮ في الأعلى ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»."
+        : "من متصفح Chrome: اضغط أيقونة التثبيت ⊕ في شريط العنوان، أو من القائمة ⋮ اختر «تثبيت التطبيق».";
+    hint.hidden = false;
   });
 
   /* ---------- filters ---------- */
