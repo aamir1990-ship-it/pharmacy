@@ -1581,6 +1581,8 @@ const CONFIG = {
     $("q-cancel").hidden = false;
     sp.scrollTop = 0;
     renderVisitor();
+    // نقل العنصر في الصفحة يُسقط التركيز عنه في بعض المتصفحات (مثل التطبيق المثبت)، فنعيده إليه
+    $("q").focus({ preventScroll: true });
   }
   function exitSearch() {
     if (!document.body.classList.contains("searching")) return;
@@ -1596,6 +1598,7 @@ const CONFIG = {
     renderVisitor();
   }
   $("q").addEventListener("focus", enterSearch);
+  $("q").addEventListener("click", enterSearch);
   // الضغط خارج اللوحة يغلق البحث
   document.addEventListener("click", function (e) {
     if (!document.body.classList.contains("searching")) return;
