@@ -55,10 +55,18 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 #q-cancel { flex: 0 0 auto; }
 /* وضع البحث: لوحة تظهر فوق الواجهة، والصفحة خلفها مغشّاة وتبقى ظاهرة */
 body.searching::before { content: ""; position: fixed; inset: 0; z-index: 800; background: rgba(8, 12, 22, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.search-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 900; width: min(92vw, 420px); max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); padding: 14px; }
+.search-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 900; width: min(96vw, 588px); max-height: 80vh; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); padding: 20px; }
+/* تكبير المربع والنصوص بنحو 40% */
+.search-panel input[type="search"] { font-size: 1.1rem; padding: 14px 16px; }
+.search-panel .toolbar button { font-size: 1.05rem; padding: 12px 16px; }
+.search-panel .srow { padding: 16px 18px; }
+.search-panel .srow .sname { font-size: 1.3rem; }
+.search-panel .srow .sci { font-size: 1.05rem; }
+.search-panel .srow .sbal { font-size: 1.15rem; padding: 7px 18px; }
+.search-panel .search-hint { font-size: 1.05rem; }
 .search-panel .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; }
 .search-panel .srow { margin-bottom: 6px; }
-.search-panel .toolbar { margin-bottom: 10px; }
+.search-panel .toolbar { margin-bottom: 14px; }
 .search-hint { text-align: center; margin: 8px 0 4px; }
 .search-panel .toolbar input { flex: 1 1 0; min-width: 0; }
 .search-panel .chips { display: none; }
