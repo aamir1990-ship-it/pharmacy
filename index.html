@@ -59,6 +59,7 @@ body.searching::before { content: ""; position: fixed; inset: 0; z-index: 800; b
 .search-panel .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; }
 .search-panel .srow { margin-bottom: 6px; }
 .search-panel .toolbar { margin-bottom: 10px; }
+.search-hint { text-align: center; margin: 8px 0 4px; }
 .search-panel .toolbar input { flex: 1 1 0; min-width: 0; }
 .search-panel .chips { display: none; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -994,6 +995,11 @@ const CONFIG = {
     var box = $("cards");
     box.textContent = "";
     renderPager(0, 0);
+    // في وضع البحث لا تظهر أي علاجات قبل الكتابة في خانة البحث
+    if (document.body.classList.contains("searching") && !q) {
+      box.appendChild(el("p", "muted search-hint", "اكتب اسم العلاج للبحث"));
+      return;
+    }
     if (!rows.length) { box.appendChild(el("div", "panel empty", meds.length ? "لا توجد نتائج مطابقة." : "لم تُضف أي أدوية بعد.")); return; }
     var pages = Math.ceil(rows.length / PAGE_SIZE);
     if (page > pages) page = pages;
@@ -1566,6 +1572,7 @@ const CONFIG = {
     document.body.classList.add("searching");
     $("q-cancel").hidden = false;
     sp.scrollTop = 0;
+    renderVisitor();
   }
   function exitSearch() {
     if (!document.body.classList.contains("searching")) return;
