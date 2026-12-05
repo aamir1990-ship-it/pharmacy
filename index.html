@@ -411,7 +411,7 @@ const CONFIG = {
   var sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
   var SOON = 90, LOW = 10;
   var meds = [], wds = [], isAdmin = false, filter = "all", query = "", editingId = null, confirmId = null;
-  var page = 1, PAGE_SIZE = 10; // أقصى عدد علاجات في الصفحة الواحدة
+  var page = 1, PAGE_SIZE = 5; // عدد العلاجات في الصفحة الواحدة
   var member = false, memberMode = "login";
   var myId = null, myProfile = { workplace: "", workplace_other: "" }, inboxMsgs = [], profilesAll = [], openUser = null, openMed = null, isMainAdmin = false;
   var drafts = {};
