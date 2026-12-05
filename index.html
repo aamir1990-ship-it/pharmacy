@@ -55,8 +55,10 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 #q-cancel { flex: 0 0 auto; }
 /* وضع البحث: لوحة تظهر فوق الواجهة، والصفحة خلفها مغشّاة وتبقى ظاهرة */
 body.searching::before { content: ""; position: fixed; inset: 0; z-index: 800; background: rgba(8, 12, 22, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.search-panel { position: fixed; top: 0; left: 0; right: 0; z-index: 900; background: var(--bg); max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; border-radius: 0 0 18px 18px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); padding: 14px max(16px, env(safe-area-inset-left, 0px)) 18px max(16px, env(safe-area-inset-right, 0px)); }
+.search-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 900; width: min(92vw, 420px); max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); padding: 14px; }
 .search-panel .toolbar { border: 0; background: transparent; padding: 0; position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; }
+.search-panel .srow { margin-bottom: 6px; }
+.search-panel .toolbar { margin-bottom: 10px; }
 .search-panel .toolbar input { flex: 1 1 0; min-width: 0; }
 .search-panel .chips { display: none; }
 .charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -1579,6 +1581,12 @@ const CONFIG = {
     renderVisitor();
   }
   $("q").addEventListener("focus", enterSearch);
+  // الضغط خارج اللوحة يغلق البحث
+  document.addEventListener("click", function (e) {
+    if (!document.body.classList.contains("searching")) return;
+    if ($("search-panel").contains(e.target)) return;
+    exitSearch();
+  });
   $("q").addEventListener("keydown", function (e) { if (e.key === "Escape") exitSearch(); });
   $("q-cancel").addEventListener("click", exitSearch);
   $("q").addEventListener("input", function () { query = this.value; page = 1; renderVisitor(); });
