@@ -47,6 +47,19 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 .toolbar input { flex: 1 1 220px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .member-bar { display: flex; flex-direction: column; gap: 12px; }
+.charts { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 640px) { .charts { grid-template-columns: 1fr 1.4fr; } }
+.ctitle { font-size: 1rem; margin: 0 0 10px; }
+.donut-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+#donut { width: 130px; height: 130px; flex: 0 0 130px; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .9rem; }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.legend i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.legend b { margin-inline-start: auto; padding-inline-start: 10px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; font-size: .88rem; margin-bottom: 8px; }
+.bar-row .bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { background: var(--line); height: 10px; border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
 .member-bar form { display: flex; flex-direction: column; gap: 10px; }
 .member-bar .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 input, select {
@@ -119,7 +132,7 @@ form.med .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wra
   .arow .acts { grid-column: 1 / -1; justify-content: flex-start; }
   .lbl { display: block; color: var(--muted); font-size: .75rem; }
 }
-@media (max-width: 480px) { .stats { grid-template-columns: 1fr; } form.med { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .stats { gap: 8px; } .stat { padding: 10px 8px; } .stat b { font-size: 1.2rem; } .stat span { font-size: .75rem; } form.med { grid-template-columns: 1fr; } }
 .list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .list li { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: .92rem; overflow-wrap: anywhere; }
 .list li.unread { border-color: var(--accent); }
@@ -140,6 +153,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
       <h1>الصيدلية الداخلية - الادوية الخارجية</h1>
       <p class="sub">معلومات الأدوية ورصيدها المتاح</p>
     </div>
+    <button id="install-btn" class="primary" type="button" hidden>تثبيت التطبيق على أندرويد</button>
     <nav class="tabs" aria-label="الصفحات">
       <button class="tab" type="button" data-v="visitor" aria-current="page">المخزن</button>
       <button class="tab" type="button" data-v="account" id="tab-account" hidden>حسابي</button>
@@ -147,13 +161,40 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
     </nav>
   </header>
 
+  <p id="install-hint" class="muted" hidden>من متصفح Chrome على أندرويد: اضغط النقاط الثلاث ⋮ في الأعلى ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
   <!-- visitor view -->
   <section id="v-visitor" class="wrap">
+    <div class="panel toolbar">
+      <input id="q" type="search" placeholder="ابحث بالاسم التجاري أو العلمي أو الشركة" aria-label="بحث">
+      <div class="chips" role="group" aria-label="تصفية">
+        <button class="chip" data-f="all" aria-pressed="true">الكل</button>
+        <button class="chip" data-f="avail" aria-pressed="false">المتوفر</button>
+        <button class="chip" data-f="soon" aria-pressed="false">قريبة الانتهاء</button>
+        <button class="chip" data-f="expired" aria-pressed="false">منتهية</button>
+      </div>
+    </div>
     <div class="stats">
       <div class="stat"><b id="s-total">0</b><span>عدد الأصناف</span></div>
       <div class="stat warn"><b id="s-soon">0</b><span>تنتهي خلال 90 يوماً</span></div>
       <div class="stat bad"><b id="s-exp">0</b><span>منتهية الصلاحية</span></div>
     </div>
+    <section id="charts" class="charts" aria-label="الرسوم البيانية" hidden>
+      <div class="panel">
+        <h2 class="ctitle">حالة الصلاحية</h2>
+        <div class="donut-wrap">
+          <svg id="donut" viewBox="0 0 120 120" role="img" aria-label="توزيع حالة الأدوية"></svg>
+          <ul class="legend">
+            <li><i style="background:#7dd3c0"></i>سارية <b id="lg-ok">0</b></li>
+            <li><i style="background:#f5b84b"></i>قريبة الانتهاء <b id="lg-soon">0</b></li>
+            <li><i style="background:#f47c7c"></i>منتهية <b id="lg-exp">0</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 class="ctitle">أعلى الأدوية رصيداً</h2>
+        <div id="bars"></div>
+      </div>
+    </section>
     <div class="panel member-bar">
       <div id="m-guest">
         <p class="muted">لعرض الكميات المتوفرة وسحب الحبات، سجّل حساباً أو ادخل بحسابك.</p>
@@ -196,15 +237,6 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
         <p class="muted" id="m-status" role="status"></p>
         <p class="err" id="m-err" role="alert"></p>
       </form>
-    </div>
-    <div class="panel toolbar">
-      <input id="q" type="search" placeholder="ابحث بالاسم التجاري أو العلمي أو الشركة" aria-label="بحث">
-      <div class="chips" role="group" aria-label="تصفية">
-        <button class="chip" data-f="all" aria-pressed="true">الكل</button>
-        <button class="chip" data-f="avail" aria-pressed="false">المتوفر</button>
-        <button class="chip" data-f="soon" aria-pressed="false">قريبة الانتهاء</button>
-        <button class="chip" data-f="expired" aria-pressed="false">منتهية</button>
-      </div>
     </div>
     <div id="cards"></div>
     <nav id="pager" class="pager" aria-label="صفحات العلاجات" hidden></nav>
@@ -872,6 +904,57 @@ const CONFIG = {
   }
 
   /* ---------- visitor ---------- */
+  // الرسوم البيانية للأعضاء فقط (الزائر يرى الأسماء فقط)
+  function drawCharts(full) {
+    var box = $("charts");
+    if (!full || !meds.length) { box.hidden = true; return; }
+    box.hidden = false;
+    var cnt = { ok: 0, soon: 0, expired: 0 };
+    meds.forEach(function (m) { cnt[statusOf(m).k]++; });
+    $("lg-ok").textContent = cnt.ok; $("lg-soon").textContent = cnt.soon; $("lg-exp").textContent = cnt.expired;
+    var total = meds.length, C = 2 * Math.PI * 45, offset = 0;
+    var parts = [["ok", "#7dd3c0"], ["soon", "#f5b84b"], ["expired", "#f47c7c"]];
+    var svg = $("donut"); svg.textContent = "";
+    var ns = "http://www.w3.org/2000/svg";
+    function ring(len, color, off) {
+      var c = document.createElementNS(ns, "circle");
+      c.setAttribute("cx", "60"); c.setAttribute("cy", "60"); c.setAttribute("r", "45");
+      c.setAttribute("fill", "none"); c.setAttribute("stroke", color); c.setAttribute("stroke-width", "16");
+      c.setAttribute("stroke-dasharray", len + " " + (C - len));
+      c.setAttribute("stroke-dashoffset", String(-off));
+      c.setAttribute("transform", "rotate(-90 60 60)");
+      svg.appendChild(c);
+    }
+    ring(C, "#e5ecf3", 0);
+    parts.forEach(function (p) {
+      var len = total ? (cnt[p[0]] / total) * C : 0;
+      if (len > 0) ring(len, p[1], offset);
+      offset += len;
+    });
+    var center = document.createElementNS(ns, "text");
+    center.setAttribute("x", "60"); center.setAttribute("y", "66"); center.setAttribute("text-anchor", "middle");
+    center.setAttribute("font-size", "22"); center.setAttribute("font-weight", "700"); center.setAttribute("fill", "currentColor");
+    center.textContent = String(total);
+    svg.appendChild(center);
+
+    var bars = $("bars"); bars.textContent = "";
+    var top = meds.map(function (m) { return { name: m.name || "—", bal: balance(m) || 0 }; })
+      .sort(function (a, b) { return b.bal - a.bal; }).slice(0, 8);
+    var max = top.length ? Math.max(1, top[0].bal) : 1;
+    top.forEach(function (x) {
+      var row = el("div", "bar-row");
+      row.appendChild(el("span", "bl", x.name));
+      var track = el("div", "bar-track");
+      var fill = el("div", "bar-fill");
+      fill.style.width = Math.round((x.bal / max) * 100) + "%";
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el("b", null, String(x.bal)));
+      bars.appendChild(row);
+    });
+    if (!top.length) bars.appendChild(el("p", "muted", "لا توجد بيانات بعد."));
+  }
+
   function renderVisitor() {
     var full = !!member; // الزائر يرى اسم الدواء فقط
     var q = query.trim().toLowerCase();
@@ -882,6 +965,7 @@ const CONFIG = {
     } else {
       $("s-total").textContent = meds.length; $("s-soon").textContent = "—"; $("s-exp").textContent = "—";
     }
+    drawCharts(full);
     var rows = meds.filter(function (m) {
       if (!full) return !q || String(m.name || "").toLowerCase().indexOf(q) >= 0;
       var s = statusOf(m).k;
@@ -1408,6 +1492,24 @@ const CONFIG = {
     } catch (e) {
       st.textContent = "تعذرت قراءة الصورة. أدخل البيانات يدوياً أو جرّب صورة أوضح.";
     }
+  });
+
+  /* ---------- تثبيت التطبيق على أندرويد ---------- */
+  var deferredInstall = null;
+  var isStandalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
+  var isAndroid = /android/i.test(navigator.userAgent);
+  if (isAndroid && !isStandalone) $("install-btn").hidden = false;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredInstall = e; });
+  window.addEventListener("appinstalled", function () { deferredInstall = null; $("install-btn").hidden = true; });
+  $("install-btn").addEventListener("click", async function () {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch (e) { /* تجاهل */ }
+      deferredInstall = null;
+      $("install-btn").hidden = true;
+      return;
+    }
+    $("install-hint").hidden = !$("install-hint").hidden;
   });
 
   /* ---------- filters ---------- */
