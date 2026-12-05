@@ -47,6 +47,10 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-b
 .toolbar input { flex: 1 1 220px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .member-bar { display: flex; flex-direction: column; gap: 12px; }
+.srow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.srow .sleft { min-width: 0; }
+.srow .sname { font-weight: 700; overflow-wrap: anywhere; }
+.srow .sbal { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 12px; font-weight: 700; white-space: nowrap; font-size: .9rem; }
 /* وضع البحث: تغطي قائمة النتائج كامل الشاشة، ولا يظهر غير خانة البحث والنتائج */
 #q-cancel { flex: 0 0 auto; }
 body.searching header.top, body.searching #install-btn, body.searching #install-hint,
@@ -992,8 +996,25 @@ const CONFIG = {
     if (page > pages) page = pages;
     if (page < 1) page = 1;
     var from = (page - 1) * PAGE_SIZE;
-    rows.slice(from, from + PAGE_SIZE).forEach(function (m) { box.appendChild(visitorCard(m)); });
+    var searching = document.body.classList.contains("searching");
+    rows.slice(from, from + PAGE_SIZE).forEach(function (m) {
+      box.appendChild(searching ? searchRow(m, full) : visitorCard(m));
+    });
     renderPager(pages, rows.length);
+  }
+
+  // سطر نتيجة مختصر في وضع البحث: الاسم التجاري، والعلمي، والرصيد المتوفر للأعضاء
+  function searchRow(m, full) {
+    var row = el("div", "srow");
+    var left = el("div", "sleft");
+    left.appendChild(el("div", "sname", m.name || "—"));
+    if (full && m.sci) left.appendChild(el("div", "sci", m.sci));
+    row.appendChild(left);
+    if (full) {
+      var b = balance(m);
+      row.appendChild(el("span", "sbal", b == null ? "—" : b + " حبة متاحة"));
+    }
+    return row;
   }
 
   // ترقيم عام لكل القوائم الطويلة: كل قائمة لها مفتاح خاص بها
