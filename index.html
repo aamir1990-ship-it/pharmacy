@@ -1571,8 +1571,10 @@ const CONFIG = {
 
   /* ---------- filters ---------- */
   // وضع البحث على كامل الشاشة: يبدأ عند التركيز على خانة البحث وينتهي بزر إلغاء أو مفتاح Escape
+  var searchOpenedAt = 0;
   function enterSearch() {
     if (document.body.classList.contains("searching")) return;
+    searchOpenedAt = Date.now();
     var sp = $("search-panel");
     sp.appendChild(document.querySelector("#v-visitor .toolbar"));
     sp.appendChild($("cards"));
@@ -1600,10 +1602,14 @@ const CONFIG = {
   }
   $("q").addEventListener("focus", enterSearch);
   $("q").addEventListener("click", enterSearch);
-  // الضغط خارج اللوحة يغلق البحث
-  document.addEventListener("click", function (e) {
+  // الضغط خارج اللوحة يغلق البحث. نستخدم pointerdown لأن نقل الخانة عند فتح البحث
+  // يغيّر موقع العناصر، فقد يُحسب النقر الثاني على عنصر آخر ويُغلق البحث مباشرة.
+  document.addEventListener("pointerdown", function (e) {
     if (!document.body.classList.contains("searching")) return;
-    if ($("search-panel").contains(e.target)) return;
+    if (Date.now() - searchOpenedAt < 400) return;
+    var t = e.target;
+    if ($("search-panel").contains(t)) return;
+    if (t === $("q") || (t.closest && t.closest("#v-visitor .toolbar"))) return;
     exitSearch();
   });
   $("q").addEventListener("keydown", function (e) { if (e.key === "Escape") exitSearch(); });
