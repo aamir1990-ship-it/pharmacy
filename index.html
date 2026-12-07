@@ -694,7 +694,7 @@ const CONFIG = {
   async function loadInbox() {
     if (!isAdmin) return;
     var m = await sb.from("messages").select("id,user_id,body,is_read,created_at").order("created_at", { ascending: false }).limit(100);
-    var p = await sb.from("profiles").select("user_id,email,workplace,workplace_other");
+    var p = await sb.from("profiles").select("user_id,email,full_name,job_title,workplace,workplace_other,created_at");
     if (!m.error) inboxMsgs = m.data || [];
     if (!p.error) profilesAll = p.data || [];
     renderInbox();
@@ -873,7 +873,7 @@ const CONFIG = {
       var pieces = mine.reduce(function (s, w) { return s + w.qty; }, 0);
       var last = mine.reduce(function (a, w) { return !a || w.at > a ? w.at : a; }, "");
       var row = el("div", "trow");
-      var nameBtn = el("button", "linkbtn", p.email || "—");
+      var nameBtn = el("button", "linkbtn", (p.full_name ? p.full_name : (p.email || "—")));
       nameBtn.type = "button";
       nameBtn.setAttribute("aria-expanded", String(openUser === p.user_id));
       nameBtn.addEventListener("click", function () {
@@ -889,10 +889,72 @@ const CONFIG = {
     });
   }
 
+  // قائمة مرقّمة داخل أي لوحة (تعرض PAGE_SIZE عنصراً في الصفحة)
+  function pagedList(items, key, renderItem, emptyText) {
+    var holder = el("div");
+    function draw() {
+      holder.textContent = "";
+      if (!items.length) { holder.appendChild(el("p", "muted", emptyText)); return; }
+      var info = paginate(key, items);
+      var ul = el("ul", "list");
+      info.items.forEach(function (x) { ul.appendChild(renderItem(x)); });
+      holder.appendChild(ul);
+      if (info.pages > 1) {
+        var nav = el("nav", "pager");
+        function go(n) { pg[key] = n; draw(); }
+        var prev = el("button", "ghost", "السابق");
+        prev.type = "button"; prev.disabled = info.page <= 1;
+        prev.addEventListener("click", function () { go(info.page - 1); });
+        nav.appendChild(prev);
+        for (var i = 1; i <= info.pages; i++) {
+          (function (n) {
+            var b = el("button", "ghost", String(n));
+            b.type = "button";
+            if (n === info.page) b.setAttribute("aria-current", "page");
+            b.addEventListener("click", function () { go(n); });
+            nav.appendChild(b);
+          })(i);
+        }
+        var next = el("button", "ghost", "التالي");
+        next.type = "button"; next.disabled = info.page >= info.pages;
+        next.addEventListener("click", function () { go(info.page + 1); });
+        nav.appendChild(next);
+        nav.appendChild(el("div", "pinfo", "الصفحة " + info.page + " من " + info.pages + " — إجمالي " + info.total));
+        holder.appendChild(nav);
+      }
+    }
+    draw();
+    return holder;
+  }
+
   // قائمة المواد التي استلمها الزائر مع عدد الحبات وعدد عمليات السحب
   function userDetail(p, mine) {
     var wrap = el("div", "panel");
     wrap.style.marginBottom = "8px";
+    wrap.appendChild(el("h3", null, "معلومات الزائر"));
+    var info = el("div", "fields");
+    function row(label, value, ltr) {
+      info.appendChild(el("span", "fl", label));
+      info.appendChild(el("span", ltr ? "fv ltr" : "fv", value || "—"));
+    }
+    row("الاسم الكامل", p.full_name, false);
+    row("العنوان الوظيفي", p.job_title, false);
+    row("البريد", p.email, true);
+    row("موقع العمل", workLabel(p), false);
+    row("تاريخ التسجيل", p.created_at ? dateOf(p.created_at) : "", false);
+    row("عدد العمليات", String(mine.length), false);
+    wrap.appendChild(info);
+
+    // الحركات بالتسلسل الزمني (الأحدث أولاً) مع الترقيم
+    wrap.appendChild(el("h3", null, "حركات الزائر"));
+    var moves = mine.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    wrap.appendChild(pagedList(moves, "moves:" + p.user_id, function (w) {
+      var m = meds.filter(function (x) { return x.id === w.medId; })[0];
+      var d = w.at ? new Date(w.at) : null;
+      var stamp = d ? dateOf(w.at) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) : "—";
+      return el("li", null, stamp + " — سحب " + w.qty + " حبة من " + (m ? m.name : "دواء محذوف"));
+    }, "لا توجد حركات بعد."));
+
     wrap.appendChild(el("h3", null, "المواد التي استلمها: " + (p.email || "")));
     var byMed = {};
     mine.forEach(function (w) {
