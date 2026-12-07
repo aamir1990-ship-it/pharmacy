@@ -17,6 +17,7 @@ create table if not exists public.withdrawals (
   id uuid primary key default gen_random_uuid(),
   med_id uuid not null references public.medicines(id) on delete cascade,
   qty integer not null check (qty > 0),
+  user_id uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
 
@@ -37,6 +38,9 @@ declare
   m record;
   bal integer;
 begin
+  if auth.uid() is null then
+    raise exception 'not_signed_in';
+  end if;
   if p_qty is null or p_qty < 1 then
     raise exception 'invalid_qty';
   end if;
@@ -52,7 +56,7 @@ begin
   if p_qty > bal then
     raise exception 'insufficient';
   end if;
-  insert into public.withdrawals (med_id, qty) values (p_med, p_qty);
+  insert into public.withdrawals (med_id, qty, user_id) values (p_med, p_qty, auth.uid());
 end;
 $$;
 
@@ -65,7 +69,9 @@ alter table public.admins enable row level security;
 
 -- الجميع يقرأ الأدوية والسحوبات
 create policy "read medicines" on public.medicines for select using (true);
-create policy "read withdrawals" on public.withdrawals for select using (true);
+-- الزائر يرى سحوباته فقط، والمشرف يرى كل السحوبات
+create policy "own or admin withdrawals read" on public.withdrawals for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
 
 -- المشرف فقط يضيف الأدوية ويعدلها ويحذفها ويحذف السحوبات
 create policy "admin medicines" on public.medicines for all
@@ -335,3 +341,12 @@ create trigger trg_stock_log after insert or update of qty on public.medicines
 -- آخر وقت اطّلع فيه الزائر على الإشعارات (يُضبط عند إنشاء الحساب، فلا تظهر له الإضافات القديمة)
 alter table public.profiles add column if not exists notif_seen_at timestamptz not null default now();
 grant update (notif_seen_at) on public.profiles to authenticated;
+
+-- مجموع المسحوب لكل دواء دون كشف من سحب (يقرأه الأعضاء لحساب الرصيد)
+create or replace function public.medicine_taken()
+returns table (med_id uuid, taken bigint)
+language sql stable security definer set search_path = public as $$
+  select w.med_id, sum(w.qty)::bigint from public.withdrawals w group by w.med_id;
+$$;
+revoke execute on function public.medicine_taken() from public, anon;
+grant execute on function public.medicine_taken() to authenticated;

@@ -453,7 +453,9 @@ const CONFIG = {
     if (d <= SOON) return { k: "soon", c: "warn", t: d === 0 ? "ينتهي اليوم" : "ينتهي خلال " + d + " يوم" };
     return { k: "ok", c: "ok", t: "ساري" };
   }
-  function taken(id) { var t = 0; wds.forEach(function (w) { if (w.medId === id) t += w.qty; }); return t; }
+  // مجموع المسحوب لكل دواء (من الخادم، دون تفاصيل الزوار)
+  var takenMap = {};
+  function taken(id) { return takenMap[id] || 0; }
   // null for visitors, who are not shown quantities
   function balance(m) { return m.qty == null ? null : Math.max(0, m.qty - taken(m.id)); }
   function note(t, ok) {
@@ -478,15 +480,19 @@ const CONFIG = {
       var p = await sb.from("medicines_public").select("id, name").order("name");
       if (p.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
       meds = (p.data || []).map(function (x) { return Object.assign({ qty: null, expiry: null }, x); });
-      wds = [];
+      wds = []; takenMap = {};
       render();
       return;
     }
     var m = await sb.from("medicines").select("*").order("expiry");
+    // الزائر يرى سحوباته فقط، والمشرف يرى الكل (تحدده صلاحيات الخادم)
     var w = await sb.from("withdrawals").select("med_id,qty,user_id,created_at");
-    if (m.error || w.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
+    var t = await sb.rpc("medicine_taken");
+    if (m.error || w.error || t.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
     meds = m.data || [];
     wds = (w.data || []).map(function (x) { return { medId: x.med_id, qty: x.qty, userId: x.user_id, at: x.created_at }; });
+    takenMap = {};
+    (t.data || []).forEach(function (x) { takenMap[x.med_id] = Number(x.taken) || 0; });
     render();
   }
 
