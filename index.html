@@ -393,7 +393,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
         <ul class="list" id="inbox"></ul>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="users-panel">
         <h2>الزوار المسجّلون</h2>
         <div id="users"></div>
       </section>
@@ -486,7 +486,10 @@ const CONFIG = {
     }
     var m = await sb.from("medicines").select("*").order("expiry");
     // الزائر يرى سحوباته فقط، والمشرف يرى الكل (تحدده صلاحيات الخادم)
-    var w = await sb.from("withdrawals").select("med_id,qty,user_id,created_at");
+    // المشرف الرئيسي يرى السحوبات مع هوية الزوار. بقية المشرفين يرون الحركات دون هوية الزوار
+    var w = isMainAdmin
+      ? await sb.from("withdrawals").select("med_id,qty,user_id,created_at")
+      : (isAdmin ? await sb.rpc("medicine_movements") : await sb.from("withdrawals").select("med_id,qty,user_id,created_at"));
     var t = await sb.rpc("medicine_taken");
     if (m.error || w.error || t.error) { note("تعذر تحميل البيانات. حاول لاحقاً."); return; }
     meds = m.data || [];
@@ -502,6 +505,7 @@ const CONFIG = {
     if (!member) {
       isAdmin = false; isMainAdmin = false; myId = null;
       $("inbox-panel").hidden = true;
+      $("users-panel").hidden = true;
       $("m-user").hidden = true; $("m-guest").hidden = false;
       $("tab-account").hidden = true;
       if (currentView === "account") currentView = "visitor";
@@ -513,6 +517,7 @@ const CONFIG = {
     var email = s.data.session.user.email || "";
     isMainAdmin = isAdmin && email.toLowerCase() === "amir.mansoor22@gmail.com";
     $("inbox-panel").hidden = !isMainAdmin;
+    $("users-panel").hidden = !isMainAdmin;
     $("who").textContent = email;
     $("m-email").textContent = email;
     $("m-user").hidden = false; $("m-guest").hidden = true; $("member-form").hidden = true;
@@ -700,7 +705,8 @@ const CONFIG = {
   async function loadInbox() {
     if (!isAdmin) return;
     var m = await sb.from("messages").select("id,user_id,body,is_read,created_at").order("created_at", { ascending: false }).limit(100);
-    var p = await sb.from("profiles").select("user_id,email,full_name,job_title,workplace,workplace_other,created_at");
+    // بيانات الزوار للمشرف الرئيسي فقط
+    var p = isMainAdmin ? await sb.from("profiles").select("user_id,email,full_name,job_title,workplace,workplace_other,created_at") : { data: [], error: null };
     if (!m.error) inboxMsgs = m.data || [];
     if (!p.error) profilesAll = p.data || [];
     renderInbox();

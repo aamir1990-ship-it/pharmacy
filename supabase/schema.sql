@@ -350,3 +350,33 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.medicine_taken() from public, anon;
 grant execute on function public.medicine_taken() to authenticated;
+
+-- بيانات الزوار وحركاتهم: المشرف الرئيسي فقط
+drop policy if exists "own profile read" on public.profiles;
+drop policy if exists "own or main admin profile read" on public.profiles;
+create policy "own or main admin profile read" on public.profiles for select to authenticated
+  using (user_id = auth.uid() or public.is_main_admin());
+
+drop policy if exists "own or admin withdrawals read" on public.withdrawals;
+drop policy if exists "own or main admin withdrawals read" on public.withdrawals;
+drop policy if exists "admin withdrawals" on public.withdrawals;
+create policy "own or main admin withdrawals read" on public.withdrawals for select to authenticated
+  using (user_id = auth.uid() or public.is_main_admin());
+create policy "admin withdrawals insert" on public.withdrawals for insert to authenticated
+  with check (public.is_admin());
+create policy "admin withdrawals update" on public.withdrawals for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+create policy "admin withdrawals delete" on public.withdrawals for delete to authenticated
+  using (public.is_admin());
+
+-- حركة الأدوية لبقية المشرفين: بدون هوية الزوار إلا سحوبات المشرف نفسه
+create or replace function public.medicine_movements()
+returns table (med_id uuid, qty integer, created_at timestamptz, user_id uuid)
+language sql stable security definer set search_path = public as $$
+  select w.med_id, w.qty, w.created_at,
+         case when w.user_id = auth.uid() then w.user_id end
+  from public.withdrawals w
+  where public.is_admin();
+$$;
+revoke execute on function public.medicine_movements() from public, anon;
+grant execute on function public.medicine_movements() to authenticated;
